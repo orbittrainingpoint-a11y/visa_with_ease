@@ -50,6 +50,7 @@ import {
 import { DOC_GUIDES, HOW_TO_SECTIONS } from './guides';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { B2BDashboardPage, SupplyPage } from './b2b/B2BPages';
 import LandingPage from './LandingPage';
 import { BlogIndexPage, BlogPostPage, POSTS } from './Blog';
 import type { AuditResult, AuthSessionResponse, ChatResponse, Requirement, RequirementsResponse, VisaApplication } from '@visaiq/contracts';
@@ -197,7 +198,8 @@ export function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   useEffect(() => { setMobileNavOpen(false); }, [location.pathname]);
 
-  if (publicPaths.includes(location.pathname) || location.pathname.startsWith('/blog')) {
+  // The supplier's upload page is public (the link is the key); the company page handles its own sign-in.
+  if (publicPaths.includes(location.pathname) || location.pathname.startsWith('/blog') || location.pathname.startsWith('/supply/') || location.pathname === '/b2b') {
     return <PublicSite />;
   }
 
@@ -652,6 +654,8 @@ function PublicSite() {
       <Route path="/privacy" element={<PublicPage><PrivacyPolicyPage /></PublicPage>} />
       <Route path="/terms" element={<PublicPage><TermsOfServicePage /></PublicPage>} />
       <Route path="/dmca" element={<PublicPage><DmcaPage /></PublicPage>} />
+      <Route path="/supply/:token" element={<SupplyPage />} />
+      <Route path="/b2b" element={<B2BDashboardPage />} />
       <Route path="/pricing" element={<PublicPage><PricingPage /></PublicPage>} />
       <Route path="/help" element={<PublicPage><HelpCenter /></PublicPage>} />
       <Route path="/partners" element={<PublicPage><EcosystemPartners /></PublicPage>} />

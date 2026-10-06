@@ -5,6 +5,7 @@ import { setEmailOptOut } from './services/appStore.js';
 import { createHash, randomBytes } from 'node:crypto';
 import cors from 'cors';
 import express from 'express';
+import { b2bRouter, createB2BStore } from './b2b/routes.js';
 import { OAuth2Client } from 'google-auth-library';
 import helmet from 'helmet';
 import jwt from 'jsonwebtoken';
@@ -179,6 +180,7 @@ async function verifyGoogleTokenWithGoogle(idToken: string, audiences: string[])
 
 export function createApp(services: Services = createServices(), options: AppOptions = {}) {
   const app = express();
+  const b2bStore = createB2BStore();
 
   // Deployed behind exactly one reverse proxy hop (the VPS's own nginx/Caddy
   // terminating TLS — see DEPLOY.md), so trust exactly one hop of
@@ -2223,6 +2225,9 @@ export function createApp(services: Services = createServices(), options: AppOpt
       next(err);
     }
   });
+
+  // Business document requests (new product, prototype): see ./b2b/routes.ts
+  app.use('/b2b', b2bRouter(b2bStore, requireAuth));
 
   app.use((_req, _res, next) => {
     next(notFound('Not found'));

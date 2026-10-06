@@ -1,0 +1,148 @@
+/**
+ * Business document requests — the new product's first slice.
+ * Run: npx tsx --test src/b2b.test.ts
+ */
+process.env.RATE_LIMIT_DISABLED = 'true';
+process.env.JWT_SECRET = 'b2b-test-secret-do-not-use-in-production';
+process.env.FIRESTORE_DISABLED = 'true';
+process.env.ENABLE_DEMO_LOGIN = 'true';
+process.env.AI_MOCK = 'true';
+
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import test from 'node:test';
+import { createApp } from './app.js';
+import { readiness, overallLabel, expiryProblem, type TemplateItem } from './b2b/checklist.js';
+
+const server = createApp().listen(0);
+const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+test.after(() => { server.close(); });
+
+async function call(method: string, path: string, body?: unknown, token?: string) {
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  return { res, body: (await res.json().catch(() => ({}))) as Record<string, any> };
+}
+
+async function company(tag: string): Promise<string> {
+  const email = `${tag}.${Date.now()}.${Math.floor(Math.random() * 1e6)}@company.example.com`;
+  const reg = await call('POST', '/auth/register', { name: `Buyer ${tag}`, email, password: 'Company#2026x', dateOfBirth: '1985-03-20' });
+  assert.equal(reg.res.status, 201);
+  return reg.body.token as string;
+}
+
+const item = (id: string, required = true): TemplateItem => ({ id, title: id, description: '', required });
+const NOW = new Date('2026-10-06T12:00:00Z');
+
+test('Checklist rules — readiness, expiry and the overall label, without deciding compliance', () => {
+  const items = [item('trade'), item('insurance'), item('bank', false)];
+  const none = readiness(items, [], NOW);
+  assert.equal(none.percent, 0);
+  assert.equal(overallLabel(none), 'Missing items');
+  assert.equal(overallLabel(readiness([item('trade')], [], NOW)), 'Missing items');
+
+  const docs = [
+    { id: 'd1', itemId: 'trade', fileName: 't.pdf', mimeType: 'application/pdf', uploadedAt: '2026-10-01T00:00:00Z', expiresOn: '2027-06-01' },
+    { id: 'd2', itemId: 'insurance', fileName: 'i.pdf', mimeType: 'application/pdf', uploadedAt: '2026-10-01T00:00:00Z', expiresOn: '2026-09-01' },
+  ];
+  const partial = readiness(items, docs, NOW);
+  assert.equal(partial.percent, 50, 'one of two required items is good');
+  assert.equal(partial.needsReview, 1, 'the expired insurance needs a look');
+  assert.equal(partial.items.find((i) => i.itemId === 'insurance')?.status, 'needs_review');
+  assert.equal(partial.complete, false);
+  assert.equal(overallLabel(partial), 'Needs review', 'nothing required is missing, but one item needs a look');
+
+  const full = readiness([item('trade'), item('insurance')], [docs[0], { ...docs[0], id: 'd3', itemId: 'insurance', expiresOn: undefined }], NOW);
+  assert.equal(full.percent, 100);
+  assert.equal(full.complete, true);
+  assert.equal(overallLabel(full), 'Complete');
+
+  assert.equal(expiryProblem('2026-10-20', NOW), 'This document expires within 30 days.');
+  assert.equal(expiryProblem('2028-01-01', NOW), undefined);
+});
+
+test('Send a request — the supplier opens a link, sees the checklist, and uploads without an account', async () => {
+  const buyer = await company('send');
+  const org = await call('POST', '/b2b/organisation', { name: 'Gulf Supplies LLC' }, buyer);
+  assert.equal(org.res.status, 201);
+  const tpl = await call('POST', '/b2b/templates', { name: 'New Supplier Onboarding', items: [
+    { title: 'Trade licence', description: 'Current licence', required: true },
+    { title: 'Insurance certificate', required: true },
+    { title: 'Bank details', required: false },
+  ] }, buyer);
+  assert.equal(tpl.res.status, 201);
+  const sent = await call('POST', '/b2b/requests', { templateId: tpl.body.template.id, supplierName: 'Acme Trading', supplierEmail: 'ops@acme.example.com' }, buyer);
+  assert.equal(sent.res.status, 201);
+  assert.ok(sent.body.token && sent.body.link.startsWith('/supply/') && sent.body.api.startsWith('/b2b/supply/'), 'a unique link is created');
+
+  const link = await call('GET', sent.body.api);
+  assert.equal(link.res.status, 200);
+  assert.equal(link.body.requestedBy, 'Gulf Supplies LLC');
+  assert.equal(link.body.items.length, 3);
+  assert.equal(link.body.readiness.percent, 0);
+  assert.equal(link.body.supplierEmail, undefined, 'the supplier view does not show the buyer’s internals');
+
+  const trade = link.body.items[0].id;
+  const up = await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId: trade, fileName: 'licence.pdf', mimeType: 'application/pdf', expiresOn: '2028-01-01' });
+  assert.equal(up.res.status, 201);
+  assert.equal(up.body.readiness.percent, 50, 'one of the two required items received (the bank details are optional)');
+
+  const dashboard = await call('GET', `/b2b/requests/${sent.body.requestId}`, undefined, buyer);
+  assert.equal(dashboard.res.status, 200);
+  assert.equal(dashboard.body.readiness.received, 1);
+  assert.equal(dashboard.body.readiness.missing, 1, 'only the required insurance is missing');
+  assert.equal(dashboard.body.documents.length, 1);
+});
+
+test('Uploads from the supplier are checked — wrong file types, unknown items and bad dates are refused', async () => {
+  const buyer = await company('checks');
+  await call('POST', '/b2b/organisation', { name: 'Checks Co' }, buyer);
+  const tpl = await call('POST', '/b2b/templates', { name: 'Onboarding', items: [{ title: 'Licence' }] }, buyer);
+  const sent = await call('POST', '/b2b/requests', { templateId: tpl.body.template.id, supplierName: 'S', supplierEmail: 's@example.com' }, buyer);
+  const link = await call('GET', sent.body.api);
+  const itemId = link.body.items[0].id;
+  assert.equal((await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId, fileName: 'x.html', mimeType: 'text/html' })).res.status, 415);
+  assert.equal((await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId: 'nope', fileName: 'x.pdf', mimeType: 'application/pdf' })).res.status, 400);
+  assert.equal((await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId, fileName: 'x.pdf', mimeType: 'application/pdf', expiresOn: 'soon' })).res.status, 400);
+});
+
+test('Isolation — another company cannot see or change a request, and a wrong link opens nothing', async () => {
+  const owner = await company('owner');
+  const intruder = await company('intruder');
+  await call('POST', '/b2b/organisation', { name: 'Owner Co' }, owner);
+  await call('POST', '/b2b/organisation', { name: 'Intruder Co' }, intruder);
+  const tpl = await call('POST', '/b2b/templates', { name: 'T', items: [{ title: 'A' }] }, owner);
+  const sent = await call('POST', '/b2b/requests', { templateId: tpl.body.template.id, supplierName: 'S', supplierEmail: 's@example.com' }, owner);
+  assert.equal((await call('GET', `/b2b/requests/${sent.body.requestId}`, undefined, intruder)).res.status, 404);
+  assert.equal((await call('POST', `/b2b/requests/${sent.body.requestId}/revoke`, undefined, intruder)).res.status, 404);
+  assert.equal((await call('GET', '/b2b/supply/not-a-real-token')).res.status, 404);
+  assert.equal((await call('GET', '/b2b/requests')).res.status, 401, 'the company side needs sign-in');
+});
+
+test('Revoking a link closes it at once', async () => {
+  const buyer = await company('revoke');
+  await call('POST', '/b2b/organisation', { name: 'Revoke Co' }, buyer);
+  const tpl = await call('POST', '/b2b/templates', { name: 'T', items: [{ title: 'A' }] }, buyer);
+  const sent = await call('POST', '/b2b/requests', { templateId: tpl.body.template.id, supplierName: 'S', supplierEmail: 's@example.com' }, buyer);
+  assert.equal((await call('GET', sent.body.api)).res.status, 200);
+  assert.equal((await call('POST', `/b2b/requests/${sent.body.requestId}/revoke`, undefined, buyer)).res.status, 200);
+  assert.equal((await call('GET', sent.body.api)).res.status, 404);
+});
+
+test('A request is complete only when every required item is in', async () => {
+  const buyer = await company('complete');
+  await call('POST', '/b2b/organisation', { name: 'Complete Co' }, buyer);
+  const tpl = await call('POST', '/b2b/templates', { name: 'T', items: [{ title: 'A' }, { title: 'B' }] }, buyer);
+  const sent = await call('POST', '/b2b/requests', { templateId: tpl.body.template.id, supplierName: 'S', supplierEmail: 's@example.com' }, buyer);
+  const link = await call('GET', sent.body.api);
+  for (const it of link.body.items) {
+    const r = await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId: it.id, fileName: 'f.pdf', mimeType: 'application/pdf' });
+    assert.equal(r.res.status, 201);
+  }
+  const dash = await call('GET', `/b2b/requests/${sent.body.requestId}`, undefined, buyer);
+  assert.equal(dash.body.status, 'Complete');
+  assert.equal(dash.body.readiness.percent, 100);
+});

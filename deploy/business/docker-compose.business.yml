@@ -1,0 +1,45 @@
+# The business product, deployed separately from the consumer app.
+#
+# Run from the repository root on the server:
+#   docker compose -f deploy/business/docker-compose.business.yml --env-file apps/backend/.env.business up -d --build
+#
+# Two containers, two ports, nothing shared with the consumer containers except the host:
+#   business-backend  -> 127.0.0.1:3021   (PRODUCT=business: only the business surface answers)
+#   business-web      -> 127.0.0.1:8091   (VITE_PRODUCT=business: only the business pages are built)
+# nginx (deploy/business/nginx-business.conf) puts business.visawithease.com in front of both.
+
+services:
+  business-backend:
+    build:
+      context: ../..
+      dockerfile: apps/backend/Dockerfile
+      network: host
+    restart: unless-stopped
+    # Host networking, the same as the consumer backend (some VPS hosts block DNS from the bridge network).
+    network_mode: host
+    env_file:
+      - ../../apps/backend/.env.business
+    environment:
+      PRODUCT: business
+      PORT: "3021"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  business-web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_PRODUCT: business
+        VITE_API_BASE_URL: https://business.visawithease.com/api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8091:80"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M

@@ -204,3 +204,23 @@ test('Business registration — adults only, a real date, and no duplicate accou
   assert.equal(ok.body.organisation.name, 'Adult Co', 'the company is created with the account');
   assert.equal((await call('POST', '/business/register', { name: 'Adult', companyName: 'Adult Co', email, password: 'Adult#2026x', dateOfBirth: '1985-03-20' })).res.status, 409);
 });
+
+test('Product separation — the business deployment answers only the business surface; personal routes are 404', async () => {
+  const prev = process.env.PRODUCT;
+  process.env.PRODUCT = 'business';
+  const bizServer = createApp().listen(0);
+  const bizBase = `http://127.0.0.1:${(bizServer.address() as AddressInfo).port}`;
+  try {
+    const health = await fetch(`${bizBase}/health`);
+    assert.equal(health.status, 200);
+    const personal = await fetch(`${bizBase}/applications`, { headers: { authorization: 'Bearer x' } });
+    assert.equal(personal.status, 404, 'personal endpoints do not exist on the business server');
+    const chat = await fetch(`${bizBase}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(chat.status, 404);
+    const reg = await fetch(`${bizBase}/business/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
+    assert.equal(reg.status, 400, 'the business sign-up is served (here it rejects the empty form)');
+  } finally {
+    bizServer.close();
+    if (prev === undefined) delete process.env.PRODUCT; else process.env.PRODUCT = prev;
+  }
+});

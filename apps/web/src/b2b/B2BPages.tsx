@@ -6,7 +6,7 @@
 // Wording stays factual. The screens show what was received and what needs a look; the company decides.
 
 import { useEffect, useState, type CSSProperties } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:3001';
 
@@ -371,5 +371,19 @@ export function BusinessRegisterPage() {
         <p style={muted}>Already registered? <a href="/business/sign-in" style={{ color: '#1A56DB' }}>Sign in</a></p>
       </section>
     </BusinessFrame>
+  );
+}
+
+/** The business product's own router: the business surface and supplier links only. Used when VITE_PRODUCT=business. */
+export function BusinessProductRoutes() {
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to="/business" replace />} />
+      <Route path="/business" element={<B2BDashboardPage />} />
+      <Route path="/business/sign-in" element={<BusinessSignInPage />} />
+      <Route path="/business/register" element={<BusinessRegisterPage />} />
+      <Route path="/supply/:token" element={<SupplyPage />} />
+      <Route path="*" element={<Navigate to="/business" replace />} />
+    </Routes>
   );
 }

@@ -19,6 +19,9 @@ ARG VITE_API_BASE_URL
 ARG VITE_GOOGLE_WEB_CLIENT_ID
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 ENV VITE_GOOGLE_WEB_CLIENT_ID=$VITE_GOOGLE_WEB_CLIENT_ID
+# 'business' builds the separate business product (its own routes only). Leave empty for the consumer app.
+ARG VITE_PRODUCT
+ENV VITE_PRODUCT=$VITE_PRODUCT
 
 RUN pnpm --filter @visaiq/web build
 

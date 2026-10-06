@@ -207,6 +207,22 @@ export function createApp(services: Services = createServices(), options: AppOpt
   // 15mb accommodates a base64-encoded phone photo or PDF page sent to
   // /audit for real Gemini vision analysis (base64 inflates size ~33%).
   app.use(express.json({ limit: '15mb' }));
+
+  // Product separation. The business deployment sets PRODUCT=business and then serves only the business surface:
+  // its own sign-in, its checklists and requests, the supplier links, and the account recovery and health routes.
+  // Every personal endpoint answers 404 there, so the two products cannot reach each other's data over the network.
+  if (process.env.PRODUCT === 'business') {
+    const BUSINESS_SURFACE = [
+      /^\/health$/,
+      /^\/business(\/|$)/,
+      /^\/b2b(\/|$)/,
+      /^\/auth\/(refresh|forgot-password|reset-password|send-verification-email|verify-email)$/,
+    ];
+    app.use((req, res, next) => {
+      if (BUSINESS_SURFACE.some((re) => re.test(req.path))) return next();
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found' } });
+    });
+  }
   app.use((req, _res, next) => {
     console.info(`${req.method} ${req.path}`);
     next();

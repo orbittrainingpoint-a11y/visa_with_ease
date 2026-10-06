@@ -34,12 +34,14 @@ function validItems(input: unknown): TemplateItem[] | null {
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: (e?: unknown) => void) => { fn(req, res).catch(next); };
 
-export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler): express.Router {
+export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler, requireBusiness: RequestHandler): express.Router {
+  // Every company endpoint needs a signed-in business account. Supplier endpoints need only the link.
+  const company: RequestHandler[] = [requireAuth, requireBusiness];
   const router = express.Router();
 
   // ── The company side (signed in) ─────────────────────────────────────────────
 
-  router.post('/organisation', requireAuth, wrap(async (req, res) => {
+  router.post('/organisation', company, wrap(async (req, res) => {
     const name = clean(req.body?.name, 120);
     if (!name) return res.status(400).json({ error: { code: 'INVALID_BODY', message: 'A company name is required' } });
     const existing = await repo.orgByOwner(req.user!.uid);
@@ -49,11 +51,11 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler): express.R
     res.status(201).json({ organisation: org });
   }));
 
-  router.get('/organisation', requireAuth, wrap(async (req, res) => {
+  router.get('/organisation', company, wrap(async (req, res) => {
     res.json({ organisation: await repo.orgByOwner(req.user!.uid) });
   }));
 
-  router.post('/templates', requireAuth, wrap(async (req, res) => {
+  router.post('/templates', company, wrap(async (req, res) => {
     const org = await repo.orgByOwner(req.user!.uid);
     if (!org) return res.status(409).json({ error: { code: 'NO_ORGANISATION', message: 'Create your company first' } });
     const name = clean(req.body?.name, 120);
@@ -64,13 +66,13 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler): express.R
     res.status(201).json({ template });
   }));
 
-  router.get('/templates', requireAuth, wrap(async (req, res) => {
+  router.get('/templates', company, wrap(async (req, res) => {
     const org = await repo.orgByOwner(req.user!.uid);
     res.json({ templates: org ? await repo.templatesForOrg(org.id) : [] });
   }));
 
   /** Sends a checklist to a supplier. The link is returned once; only its hash is kept. */
-  router.post('/requests', requireAuth, wrap(async (req, res) => {
+  router.post('/requests', company, wrap(async (req, res) => {
     const org = await repo.orgByOwner(req.user!.uid);
     if (!org) return res.status(409).json({ error: { code: 'NO_ORGANISATION', message: 'Create your company first' } });
     const template = await repo.templateById(String(req.body?.templateId ?? ''));
@@ -100,7 +102,7 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler): express.R
     res.status(201).json({ requestId: request.id, token, link: `/supply/${token}`, api: `/b2b/supply/${token}`, expiresAt: request.expiresAt });
   }));
 
-  router.get('/requests', requireAuth, wrap(async (req, res) => {
+  router.get('/requests', company, wrap(async (req, res) => {
     const org = await repo.orgByOwner(req.user!.uid);
     const now = new Date();
     const list = org ? await repo.requestsForOrg(org.id) : [];
@@ -113,7 +115,7 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler): express.R
   }));
 
   /** The readiness dashboard for one request. */
-  router.get('/requests/:id', requireAuth, wrap(async (req, res) => {
+  router.get('/requests/:id', company, wrap(async (req, res) => {
     const org = await repo.orgByOwner(req.user!.uid);
     const r = await repo.requestById(req.params.id as string);
     if (!r || !org || r.orgId !== org.id) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Request not found' } });
@@ -126,7 +128,7 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler): express.R
     });
   }));
 
-  router.post('/requests/:id/revoke', requireAuth, wrap(async (req, res) => {
+  router.post('/requests/:id/revoke', company, wrap(async (req, res) => {
     const org = await repo.orgByOwner(req.user!.uid);
     const r = await repo.requestById(req.params.id as string);
     if (!r || !org || r.orgId !== org.id) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Request not found' } });

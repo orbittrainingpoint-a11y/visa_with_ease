@@ -29,7 +29,14 @@ async function call(method: string, path: string, body?: unknown, token?: string
 
 async function company(tag: string): Promise<string> {
   const email = `${tag}.${Date.now()}.${Math.floor(Math.random() * 1e6)}@company.example.com`;
-  const reg = await call('POST', '/auth/register', { name: `Buyer ${tag}`, email, password: 'Company#2026x', dateOfBirth: '1985-03-20' });
+  const reg = await call('POST', '/business/register', { name: `Buyer ${tag}`, companyName: `Co ${tag}`, email, password: 'Company#2026x', dateOfBirth: '1985-03-20' });
+  assert.equal(reg.res.status, 201);
+  return reg.body.token as string;
+}
+
+async function personal(tag: string): Promise<string> {
+  const email = `${tag}.${Date.now()}.${Math.floor(Math.random() * 1e6)}@example.com`;
+  const reg = await call('POST', '/auth/register', { name: `Person ${tag}`, email, password: 'Personal#2026x', dateOfBirth: '1990-05-14' });
   assert.equal(reg.res.status, 201);
   return reg.body.token as string;
 }
@@ -67,7 +74,7 @@ test('Checklist rules — readiness, expiry and the overall label, without decid
 test('Send a request — the supplier opens a link, sees the checklist, and uploads without an account', async () => {
   const buyer = await company('send');
   const org = await call('POST', '/b2b/organisation', { name: 'Gulf Supplies LLC' }, buyer);
-  assert.equal(org.res.status, 201);
+  assert.ok(org.res.status === 200 || org.res.status === 201, 'the company already exists from registration');
   const tpl = await call('POST', '/b2b/templates', { name: 'New Supplier Onboarding', items: [
     { title: 'Trade licence', description: 'Current licence', required: true },
     { title: 'Insurance certificate', required: true },
@@ -80,7 +87,7 @@ test('Send a request — the supplier opens a link, sees the checklist, and uplo
 
   const link = await call('GET', sent.body.api);
   assert.equal(link.res.status, 200);
-  assert.equal(link.body.requestedBy, 'Gulf Supplies LLC');
+  assert.equal(link.body.requestedBy, 'Co send', 'the company name given at registration is shown to the supplier');
   assert.equal(link.body.items.length, 3);
   assert.equal(link.body.readiness.percent, 0);
   assert.equal(link.body.supplierEmail, undefined, 'the supplier view does not show the buyer’s internals');
@@ -161,4 +168,39 @@ test('Supplier files — size is enforced, and "stored" says honestly whether th
   const big = await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId, fileName: 'big.pdf', mimeType: 'application/pdf', imageBase64: huge });
   assert.equal(big.res.status, 413);
   assert.equal(big.body.error.code, 'FILE_TOO_LARGE');
+});
+
+
+// ─── Business accounts are their own product ────────────────────────────────
+
+test('Business accounts — their own registration, and the personal and business areas do not open for each other', async () => {
+  const biz = await company('separate');
+  const person = await personal('separate');
+
+  // A personal account has no business workspace.
+  assert.equal((await call('GET', '/b2b/requests', undefined, person)).res.status, 403);
+  assert.equal((await call('POST', '/b2b/templates', { name: 'x', items: [{ title: 'A' }] }, person)).res.status, 403);
+  // A business account is refused on personal visa features, with a clear reason.
+  const app = await call('POST', '/applications', { destinationCountry: 'France', visaType: 'Tourist', intendedFrom: '2027-03-01' }, biz);
+  assert.equal(app.res.status, 403);
+  assert.equal(app.body.error.code, 'BUSINESS_ACCOUNT');
+  // Each door accepts only its own accounts.
+  const bizEmail = `dooroff.${Date.now()}@company.example.com`;
+  await call('POST', '/business/register', { name: 'Door Test', companyName: 'Door Co', email: bizEmail, password: 'Door#2026x', dateOfBirth: '1985-03-20' });
+  assert.equal((await call('POST', '/auth/session', { email: bizEmail, password: 'Door#2026x' })).body.error.code, 'BUSINESS_ACCOUNT', 'the personal sign-in refuses business accounts');
+  assert.equal((await call('POST', '/business/session', { email: bizEmail, password: 'Door#2026x' })).res.status, 201);
+  const personEmail = `persondoor.${Date.now()}@example.com`;
+  await call('POST', '/auth/register', { name: 'P', email: personEmail, password: 'Person#2026x', dateOfBirth: '1990-05-14' });
+  assert.equal((await call('POST', '/business/session', { email: personEmail, password: 'Person#2026x' })).body.error.code, 'NOT_BUSINESS', 'the business sign-in refuses personal accounts');
+});
+
+test('Business registration — adults only, a real date, and no duplicate accounts', async () => {
+  const email = `adult.${Date.now()}@company.example.com`;
+  const young = new Date(Date.now() - 16 * 365.25 * 86400000).toISOString().slice(0, 10);
+  assert.equal((await call('POST', '/business/register', { name: 'Y', companyName: 'Y', email, password: 'Young#2026x', dateOfBirth: young })).body.error.code, 'AGE_RESTRICTED');
+  assert.equal((await call('POST', '/business/register', { name: 'Y', companyName: 'Y', email, password: 'Young#2026x' })).body.error.code, 'DOB_REQUIRED');
+  const ok = await call('POST', '/business/register', { name: 'Adult', companyName: 'Adult Co', email, password: 'Adult#2026x', dateOfBirth: '1985-03-20' });
+  assert.equal(ok.res.status, 201);
+  assert.equal(ok.body.organisation.name, 'Adult Co', 'the company is created with the account');
+  assert.equal((await call('POST', '/business/register', { name: 'Adult', companyName: 'Adult Co', email, password: 'Adult#2026x', dateOfBirth: '1985-03-20' })).res.status, 409);
 });

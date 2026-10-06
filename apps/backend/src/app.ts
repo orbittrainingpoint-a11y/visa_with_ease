@@ -2,7 +2,7 @@ import { faqCatalog, getFaq, faqReply, answerFromKnowledge, needsApplications } 
 import { requirementsForProfile } from './services/profileRequirements.js';
 import { ageOn, ageBandOf, minSignupAge, uploadProblem, verifyUnsubscribeToken, withEmailFooter } from './services/compliance.js';
 import { setEmailOptOut } from './services/appStore.js';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import cors from 'cors';
 import express from 'express';
 import { b2bRouter } from './b2b/routes.js';
@@ -148,10 +148,15 @@ const chatLimiter = rateLimit({
 
 // A consultant-only login (no client role) is a work account: it has no applications, documents or face check of
 // its own, so the client-side features are closed to it.
+const BUSINESS_ROLES = ['business_owner', 'business_member'];
+export const isBusinessOnly = (roles: string[]) => roles.some((r) => BUSINESS_ROLES.includes(r)) && !roles.includes('consumer') && !roles.includes('platform_admin');
 const clientAccountOnly: express.RequestHandler = (req, res, next) => {
   const roles = req.user?.roles ?? [];
   if (roles.includes('consultant') && !roles.includes('consumer') && !roles.includes('platform_admin')) {
     return res.status(403).json({ error: { code: 'CONSULTANT_ACCOUNT', message: 'Consultant accounts cannot use client features.' } });
+  }
+  if (isBusinessOnly(roles)) {
+    return res.status(403).json({ error: { code: 'BUSINESS_ACCOUNT', message: 'Business accounts cannot use the personal visa features. Use the business portal.' } });
   }
   next();
 };
@@ -237,6 +242,9 @@ export function createApp(services: Services = createServices(), options: AppOpt
     if (!record || !verifyPassword(password, record.passwordHash)) {
       return res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Incorrect email or password' } });
     }
+    if (isBusinessOnly(record.roles)) {
+      return res.status(403).json({ error: { code: 'BUSINESS_ACCOUNT', message: 'This is a business account. Sign in at the business portal instead.' } });
+    }
     if (record.status === 'suspended') {
       return res.status(403).json({ error: { code: 'ACCOUNT_SUSPENDED', message: 'This account has been suspended. Contact support.' } });
     }
@@ -248,6 +256,53 @@ export function createApp(services: Services = createServices(), options: AppOpt
     // literally true instead of just a string with nothing behind it.
     await cancelAccountDeletion(record.uid);
     res.status(201).json({ token, user: { uid: record.uid, email: record.email, name: record.name, roles: record.roles }, expiresAt });
+  });
+
+  // Business accounts: their own registration and sign-in, separate from personal accounts. Adults only.
+  app.post('/business/register', authLimiter, async (req, res, next) => {
+    try {
+      const { name, companyName, email, password, dateOfBirth } = (req.body ?? {}) as Record<string, unknown>;
+      if ([name, companyName, email, password].some((v) => typeof v !== 'string' || !(v as string).trim())) {
+        return res.status(400).json({ error: { code: 'INVALID_BODY', message: 'Your name, company name, email and password are required' } });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email as string)) return res.status(400).json({ error: { code: 'INVALID_EMAIL', message: 'Invalid email address' } });
+      if ((password as string).length < 8) return res.status(400).json({ error: { code: 'WEAK_PASSWORD', message: 'Password must be at least 8 characters' } });
+      const age = ageOn(dateOfBirth);
+      if (age === null) return res.status(400).json({ error: { code: 'DOB_REQUIRED', message: 'Enter your date of birth (day, month and year).' } });
+      if (age < 18) return res.status(403).json({ error: { code: 'AGE_RESTRICTED', message: 'Business accounts are for adults (18 and over).' } });
+      if (await getUserByEmail(email as string)) return res.status(409).json({ error: { code: 'EMAIL_TAKEN', message: 'An account with that email already exists.' } });
+      const uid = `biz-${createHash('sha256').update((email as string).toLowerCase()).digest('base64url').slice(0, 16)}`;
+      const roles = ['business_owner'];
+      await createUser({ uid, email: email as string, name: (name as string).trim(), passwordHash: hashPassword(password as string), roles, ageBand: ageBandOf(age) });
+      const org = { id: randomUUID(), name: (companyName as string).trim(), ownerUid: uid, createdAt: new Date().toISOString() };
+      await b2bRepo.saveOrg(org);
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const token = signToken({ uid, email: email as string, roles }, '1d');
+      await appendAuditLog({ actor: email as string, action: 'BUSINESS_REGISTER', resource: org.id, ip: req.ip ?? '?' });
+      res.status(201).json({ token, user: { uid, email, name, roles }, organisation: org, expiresAt });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/business/session', authLimiter, validateBody(authSessionRequestSchema), async (req, res, next) => {
+    try {
+      const { email, password } = req.body;
+      const record = await getUserByEmail(email);
+      if (!record || !verifyPassword(password, record.passwordHash)) {
+        return res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Incorrect email or password' } });
+      }
+      if (record.status === 'suspended') return res.status(403).json({ error: { code: 'ACCOUNT_SUSPENDED', message: 'This account has been suspended. Contact support.' } });
+      if (!isBusinessOnly(record.roles)) {
+        return res.status(403).json({ error: { code: 'NOT_BUSINESS', message: 'This is not a business account. Use the normal sign-in.' } });
+      }
+      const token = signToken({ uid: record.uid, email: record.email, roles: record.roles }, '1d');
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      await appendAuditLog({ actor: email, action: 'BUSINESS_LOGIN', resource: 'auth', ip: req.ip ?? '?' });
+      res.status(201).json({ token, user: { uid: record.uid, email: record.email, name: record.name, roles: record.roles }, expiresAt });
+    } catch (err) {
+      next(err);
+    }
   });
 
   // Consultant sign-in: a separate door for partner (B2B) accounts. Same credentials check, but only an account
@@ -2228,7 +2283,7 @@ export function createApp(services: Services = createServices(), options: AppOpt
   });
 
   // Business document requests (new product, prototype): see ./b2b/routes.ts
-  app.use('/b2b', b2bRouter(b2bRepo, requireAuth));
+  app.use('/b2b', b2bRouter(b2bRepo, requireAuth, requireRole('business_owner', 'business_member')));
 
   app.use((_req, _res, next) => {
     next(notFound('Not found'));

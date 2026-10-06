@@ -6,15 +6,22 @@
 // Wording stays factual. The screens show what was received and what needs a look; the company decides.
 
 import { useEffect, useState, type CSSProperties } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:3001';
 
+/** Business accounts keep their own session, separate from personal sign-in. */
+export const BUSINESS_SESSION_KEY = 'visaiq.business.session';
+
 function token(): string | null {
   try {
-    const raw = localStorage.getItem('visaiq.session');
+    const raw = localStorage.getItem(BUSINESS_SESSION_KEY);
     return raw ? (JSON.parse(raw)?.token as string) ?? null : null;
   } catch { return null; }
+}
+
+function saveBusinessSession(session: unknown) {
+  localStorage.setItem(BUSINESS_SESSION_KEY, JSON.stringify(session));
 }
 
 async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -171,7 +178,7 @@ export function B2BDashboardPage() {
   }
   useEffect(() => { if (signedIn) void refresh(); }, [signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!signedIn) return <main style={{ padding: 32, fontFamily: 'Inter, system-ui, sans-serif' }}><div style={card}><h1 style={{ fontSize: 20, margin: 0 }}>Sign in to manage document requests</h1><p style={muted}>Your company’s checklists and suppliers appear here after you sign in.</p></div></main>;
+  if (!signedIn) return <Navigate to="/business/sign-in" replace />;
 
   async function createCompany() {
     setError('');
@@ -211,7 +218,7 @@ export function B2BDashboardPage() {
   if (org === undefined) return <main style={{ padding: 32 }}><p style={muted}>Loading…</p></main>;
 
   return (
-    <main style={{ padding: '32px 16px', fontFamily: 'Inter, system-ui, sans-serif', background: '#F8FAFC', minHeight: '100vh' }}>
+    <BusinessFrame>
       {error && <div style={{ ...card, borderColor: '#FECACA', color: '#991B1B' }} role="alert">{error}</div>}
       {!org && (
         <section style={card}>
@@ -275,6 +282,94 @@ export function B2BDashboardPage() {
           )}
         </>
       )}
+    </BusinessFrame>
+  );
+}
+
+// ─── Business sign-in and registration (their own door) ──────────────────────
+
+function BusinessFrame({ children }: { children: React.ReactNode }) {
+  const navigate = useNavigate();
+  return (
+    <main style={{ fontFamily: 'Inter, system-ui, sans-serif', background: '#F8FAFC', minHeight: '100vh', padding: '0 0 32px' }}>
+      <header style={{ background: '#0B1F4B', color: '#fff', padding: '14px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <strong>Visa With Ease for Business</strong>
+        {token() && (
+          <button style={{ ...button, background: 'transparent', border: '1px solid rgba(255,255,255,0.4)' }}
+            onClick={() => { localStorage.removeItem(BUSINESS_SESSION_KEY); navigate('/business/sign-in'); }}>Sign out</button>
+        )}
+      </header>
+      <div style={{ padding: '24px 16px' }}>{children}</div>
     </main>
+  );
+}
+
+export function BusinessSignInPage() {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (token()) return <Navigate to="/business" replace />;
+  async function submit() {
+    setBusy(true); setError('');
+    try {
+      const session = await api<{ token: string }>('/business/session', { body: { email, password } });
+      saveBusinessSession(session);
+      navigate('/business');
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <BusinessFrame>
+      <section style={card}>
+        <h1 style={{ fontSize: 20, margin: 0, color: '#0B1F4B' }}>Business sign in</h1>
+        <p style={muted}>For companies that request documents from suppliers. Personal visa accounts sign in on the main app.</p>
+        <label style={label} htmlFor="biz-email">Work email</label>
+        <input id="biz-email" style={input} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+        <label style={label} htmlFor="biz-pass">Password</label>
+        <input id="biz-pass" type="password" style={input} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        {error && <p role="alert" style={{ ...muted, color: '#B91C1C' }}>{error}</p>}
+        <button style={button} disabled={busy || !email || !password} onClick={submit}>Sign in</button>
+        <p style={muted}>New company? <a href="/business/register" style={{ color: '#1A56DB' }}>Create a business account</a></p>
+      </section>
+    </BusinessFrame>
+  );
+}
+
+export function BusinessRegisterPage() {
+  const navigate = useNavigate();
+  const [form, setForm] = useState({ name: '', companyName: '', email: '', password: '', dateOfBirth: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (token()) return <Navigate to="/business" replace />;
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+  async function submit() {
+    setBusy(true); setError('');
+    try {
+      const session = await api<{ token: string }>('/business/register', { body: form });
+      saveBusinessSession(session);
+      navigate('/business');
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <BusinessFrame>
+      <section style={card}>
+        <h1 style={{ fontSize: 20, margin: 0, color: '#0B1F4B' }}>Create a business account</h1>
+        <p style={muted}>For adults who manage documents for a company. The account is separate from personal visa accounts.</p>
+        <label style={label} htmlFor="r-name">Your name</label>
+        <input id="r-name" style={input} value={form.name} onChange={set('name')} />
+        <label style={label} htmlFor="r-company">Company name</label>
+        <input id="r-company" style={input} value={form.companyName} onChange={set('companyName')} />
+        <label style={label} htmlFor="r-email">Work email</label>
+        <input id="r-email" style={input} value={form.email} onChange={set('email')} autoComplete="username" />
+        <label style={label} htmlFor="r-pass">Password (8 or more characters)</label>
+        <input id="r-pass" type="password" style={input} value={form.password} onChange={set('password')} autoComplete="new-password" />
+        <label style={label} htmlFor="r-dob">Date of birth (YYYY-MM-DD)</label>
+        <input id="r-dob" style={input} value={form.dateOfBirth} onChange={set('dateOfBirth')} placeholder="1985-03-20" />
+        {error && <p role="alert" style={{ ...muted, color: '#B91C1C' }}>{error}</p>}
+        <button style={button} disabled={busy || !form.name || !form.companyName || !form.email || !form.password || !form.dateOfBirth} onClick={submit}>Create account</button>
+        <p style={muted}>Already registered? <a href="/business/sign-in" style={{ color: '#1A56DB' }}>Sign in</a></p>
+      </section>
+    </BusinessFrame>
   );
 }

@@ -1,23 +1,26 @@
 /**
- * Business document requests, end to end in a browser:
- * a company creates a checklist and sends a link; the supplier uploads a file with no account; the company's
- * page shows the readiness.
+ * Business document requests, end to end in a browser, with business and personal access kept separate.
  */
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 const API = process.env.VITE_API_BASE_URL ?? 'http://localhost:3001';
+const BIZ_KEY = 'visaiq.business.session';
 
-async function company(request: APIRequestContext) {
+async function businessAccount(request: APIRequestContext) {
   const email = `b2b.${Date.now()}.${Math.floor(Math.random() * 1e6)}@company.example.com`;
-  const r = await request.post(`${API}/auth/register`, { data: { name: 'Buyer Co', email, password: 'Company#2026x', dateOfBirth: '1985-03-20' } });
+  const r = await request.post(`${API}/business/register`, { data: { name: 'Buyer Person', companyName: 'Gulf Supplies LLC', email, password: 'Company#2026x', dateOfBirth: '1985-03-20' } });
   expect(r.status()).toBe(201);
-  return (await r.json()).token as string;
+  return (await r.json()) as { token: string; user: { email: string } };
+}
+
+async function useBusinessSession(page: Page, session: { token: string; user: unknown }) {
+  await page.goto('/business/sign-in');
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [BIZ_KEY, JSON.stringify(session)] as const);
 }
 
 test('a company sends a checklist link; the supplier uploads with no account; readiness updates', async ({ page, request }) => {
-  const token = await company(request);
-  const auth = { Authorization: `Bearer ${token}` };
-  await request.post(`${API}/b2b/organisation`, { headers: auth, data: { name: 'Gulf Supplies LLC' } });
+  const session = await businessAccount(request);
+  const auth = { Authorization: `Bearer ${session.token}` };
   const tpl = await (await request.post(`${API}/b2b/templates`, { headers: auth, data: { name: 'New Supplier Onboarding', items: [
     { title: 'Trade licence', required: true },
     { title: 'Insurance certificate', required: true },
@@ -35,10 +38,9 @@ test('a company sends a checklist link; the supplier uploads with no account; re
   await expect(page.getByText('50% of required documents received')).toBeVisible();
   await expect(licence.getByText('Received', { exact: true })).toBeVisible();
 
-  // The company sees the same readiness on its own page.
-  await page.goto('/b2b');
-  await page.evaluate((t) => localStorage.setItem('visaiq.session', JSON.stringify({ token: t })), token);
-  await page.goto('/b2b');
+  // The company signs in to its own business area and sees the same readiness.
+  await useBusinessSession(page, session);
+  await page.goto('/business');
   await expect(page.getByRole('heading', { name: 'Gulf Supplies LLC' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Acme Trading/ })).toContainText('50%');
   await page.getByRole('button', { name: /Acme Trading/ }).click();
@@ -50,4 +52,40 @@ test('a bad link shows a clear message and no upload is possible', async ({ page
   await page.goto('/supply/not-a-real-link');
   await expect(page.getByRole('heading', { name: 'This link is not available' })).toBeVisible();
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
+});
+
+test('the business area is separate: a personal login does not open it', async ({ page, request }) => {
+  // A personal account signs in to the main app...
+  const email = `personal.${Date.now()}@example.com`;
+  const reg = await request.post(`${API}/auth/register`, { data: { name: 'Personal Person', email, password: 'Personal#2026x', dateOfBirth: '1990-05-14' } });
+  expect(reg.status()).toBe(201);
+  const personal = await reg.json();
+  await page.goto('/auth');
+  await page.evaluate((s) => localStorage.setItem('visaiq.session', s), JSON.stringify({ token: personal.token, user: personal.user, expiresAt: personal.expiresAt, remember: true }));
+  // ...and still has no business area: it asks for a business sign-in.
+  await page.goto('/business');
+  await expect(page.getByRole('heading', { name: 'Business sign in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gulf Supplies LLC' })).toHaveCount(0);
+});
+
+test('a business account can be created through its own form and lands in the business area', async ({ page }) => {
+  await page.goto('/business/register');
+  await page.getByLabel('Your name').fill('Form Person');
+  await page.getByLabel('Company name').fill('Form Co Ltd');
+  await page.getByLabel('Work email').fill(`form.${Date.now()}@company.example.com`);
+  await page.getByLabel(/Password/).fill('Form#2026x');
+  await page.getByLabel(/Date of birth/).fill('1985-03-20');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/business$/, { timeout: 15_000 });
+  await expect(page.getByRole('heading', { name: 'Form Co Ltd' })).toBeVisible();
+});
+
+test('a business sign-in refuses a personal account, and the message says so', async ({ page, request }) => {
+  const email = `refuse.${Date.now()}@example.com`;
+  await request.post(`${API}/auth/register`, { data: { name: 'Refused', email, password: 'Refused#2026x', dateOfBirth: '1990-05-14' } });
+  await page.goto('/business/sign-in');
+  await page.getByLabel('Work email').fill(email);
+  await page.getByLabel('Password').fill('Refused#2026x');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toContainText('This is not a business account');
 });

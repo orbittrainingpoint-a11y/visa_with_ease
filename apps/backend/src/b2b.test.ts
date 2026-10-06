@@ -146,3 +146,19 @@ test('A request is complete only when every required item is in', async () => {
   assert.equal(dash.body.status, 'Complete');
   assert.equal(dash.body.readiness.percent, 100);
 });
+
+test('Supplier files — size is enforced, and "stored" says honestly whether the bytes were kept', async () => {
+  const buyer = await company('files');
+  await call('POST', '/b2b/organisation', { name: 'Files Co' }, buyer);
+  const tpl = await call('POST', '/b2b/templates', { name: 'T', items: [{ title: 'Licence' }] }, buyer);
+  const sent = await call('POST', '/b2b/requests', { templateId: tpl.body.template.id, supplierName: 'S', supplierEmail: 's@example.com' }, buyer);
+  const link = await call('GET', sent.body.api);
+  const itemId = link.body.items[0].id;
+  const small = await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId, fileName: 'l.pdf', mimeType: 'application/pdf', imageBase64: 'aGVsbG8=' });
+  assert.equal(small.res.status, 201);
+  assert.equal(small.body.stored, false, 'storage is off in tests, so the bytes are not claimed to be kept');
+  const huge = 'A'.repeat(Math.ceil((10 * 1024 * 1024 * 4) / 3) + 16);
+  const big = await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId, fileName: 'big.pdf', mimeType: 'application/pdf', imageBase64: huge });
+  assert.equal(big.res.status, 413);
+  assert.equal(big.body.error.code, 'FILE_TOO_LARGE');
+});

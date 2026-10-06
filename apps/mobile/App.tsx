@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   login as apiLogin, register as apiRegister, googleLogin as apiGoogleLogin,
   sendChatMessage, setUnauthorizedHandler, consultantLogin as apiConsultantLogin, setToken, startSession, endSession, restoreSession,
-  fetchApplications, createApplication as apiCreateApplication, previewRequirements, type ApplicantProfile,
+  fetchApplications, createApplication as apiCreateApplication, previewRequirements, fetchApplicationRequirements, type ApplicantProfile,
   fetchConsultants as apiFetchConsultants,
   fetchSessionOptions as apiFetchSessionOptions,
   createBooking as apiCreateBooking,
@@ -1359,6 +1359,7 @@ function AppInner() {
         )}
         {route.name === 'upload' && (
           <UploadScreen
+            neededTypes={documentList.map((d) => d.type)}
             state={route.state}
             activeApplicationId={appList[0]?.id}
             openNewApplication={() => setRoute({ name: 'newApp', step: 0 })}
@@ -2404,7 +2405,7 @@ function ApplicationDetailScreen({ id, appList, tab, setTab, back, upload, openA
         );
       })()}
       {tab === 'documents' && <DocumentList upload={upload} openAudit={openAudit} grid documents={documents} />}
-      {tab === 'requirements' && <RequirementList documents={documents} destinationCountry={app.destinationCountry} />}
+      {tab === 'requirements' && <RequirementList documents={documents} destinationCountry={app.destinationCountry} applicationId={app.id} />}
       {tab === 'chat' && <MiniChat openBooking={openBooking} documents={documents} />}
 
       <View style={{ marginTop: 24, borderTopWidth: 1, borderTopColor: colors.slate100, paddingTop: 16, gap: 8 }}>
@@ -2921,7 +2922,9 @@ const DOCUMENT_TYPE_OPTIONS: { id: string; label: string; icon: IoniconName }[] 
   { id: 'other',      label: 'Other supporting document',   icon: 'document-outline' },
 ];
 
-function UploadScreen({ state, activeApplicationId, openNewApplication, back, next, onCamera, onReview, onPicked }: {
+function UploadScreen({ state, activeApplicationId, neededTypes = [], openNewApplication, back, next, onCamera, onReview, onPicked }: {
+  /** Document types this application's checklist asks for (from the server). */
+  neededTypes?: string[];
   state: 'select' | 'uploading' | 'auditing' | 'done';
   activeApplicationId?: string;
   openNewApplication: () => void;
@@ -3004,7 +3007,23 @@ function UploadScreen({ state, activeApplicationId, openNewApplication, back, ne
       <Text style={styles.title}>{state === 'select' && !docType ? 'What are you uploading?' : copy[state][0]}</Text>
       <Text style={styles.bodyText}>{state === 'select' && !docType ? 'Pick the document type so the AI audit checks the right things.' : copy[state][1]}</Text>
       {state === 'select' && !docType && (
-        <Section title="Document type">
+        <Section title="Needed for your application">
+          {neededTypes.length === 0 && <Text style={styles.rowMeta}>Your checklist is empty or still loading. Pick any type below.</Text>}
+          {DOCUMENT_TYPE_OPTIONS.filter((opt) => neededTypes.includes(opt.id)).map((opt) => (
+            <Pressable key={opt.id} style={styles.taskRow} onPress={() => setDocType(opt.id)}>
+              <View style={[styles.quickIconBox, { backgroundColor: colors.royal50, width: 40, height: 40 }]}>
+                <Ionicons name={opt.icon} size={20} color={colors.royal600} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{opt.label}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.slate300} />
+            </Pressable>
+          ))}
+        </Section>
+      )}
+      {state === 'select' && !docType && (
+        <Section title="All document types">
           {DOCUMENT_TYPE_OPTIONS.map((opt) => (
             <Pressable key={opt.id} style={styles.taskRow} onPress={() => setDocType(opt.id)}>
               <View style={[styles.quickIconBox, { backgroundColor: colors.royal50, width: 40, height: 40 }]}>
@@ -3346,7 +3365,7 @@ function matchesUploadedDoc(req: { id: string; title: string }, docMap: Map<stri
   return false;
 }
 
-function RequirementList({ documents, destinationCountry }: { documents: ApiDocument[]; destinationCountry?: string }) {
+function RequirementList({ documents, destinationCountry, applicationId }: { documents: ApiDocument[]; destinationCountry?: string; applicationId?: string }) {
   const docMap = new Map(documents.map(d => [d.type?.toLowerCase(), d]));
   const [reqs, setReqs] = useState<ApiRequirement[] | null>(null);
   const [error, setError] = useState(false);
@@ -3356,11 +3375,14 @@ function RequirementList({ documents, destinationCountry }: { documents: ApiDocu
     let cancelled = false;
     setError(false);
     setReqs(null);
-    fetchRequirements(destinationCountry)
+    // The application's own checklist (its answers decide what is needed). Older applications without answers
+    // fall back to the country's standard list.
+    const load = applicationId ? fetchApplicationRequirements(applicationId) : fetchRequirements(destinationCountry);
+    load
       .then(data => { if (!cancelled) setReqs(data.requirements); })
       .catch(() => { if (!cancelled) setError(true); });
     return () => { cancelled = true; };
-  }, [destinationCountry, attempt]);
+  }, [destinationCountry, applicationId, attempt]);
 
   if (error) {
     return (

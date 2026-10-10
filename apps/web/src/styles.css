@@ -1842,3 +1842,87 @@ main {
     flex-wrap: wrap;
   }
 }
+
+/* ── Business product (B2B): document requests, company dashboard, supplier page ──
+   Reuses the same components as the rest of the app — .auth-page, .topbar, .brand,
+   .page/.page-title, .settings-card, .primary-button, .form-error, .form-success —
+   these are the few additions that pattern doesn't already cover. */
+
+.b2b-topbar-tag {
+  border-radius: 20px;
+  background: #eff6ff;
+  color: #1547c0;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.b2b-field {
+  display: grid;
+  gap: 6px;
+}
+
+.b2b-field label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.b2b-field input,
+.b2b-field select,
+.b2b-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 11px 12px;
+  font: inherit;
+}
+
+.b2b-progress {
+  height: 8px;
+  border-radius: 4px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.b2b-progress > span {
+  display: block;
+  height: 100%;
+  background: #1a56db;
+}
+
+.b2b-request-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 13px 14px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.b2b-request-row:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.b2b-item-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.b2b-item-row:last-child {
+  border-bottom: 0;
+}

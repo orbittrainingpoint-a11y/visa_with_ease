@@ -4,9 +4,13 @@
 //  /b2b            the company's page (signed in): company, checklists, send a request, readiness dashboard.
 //
 // Wording stays factual. The screens show what was received and what needs a look; the company decides.
+// Visual language matches the rest of Visa With Ease: the same auth-page split layout for sign-in/register,
+// the same topbar + .page/.page-title/.settings-card components for the signed-in area, and the same
+// dot-and-pill status badge used throughout the consumer app for readiness states.
 
-import { useEffect, useState, type CSSProperties } from 'react';
-import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { Building2, CheckCircle2, Clock, FileText, Upload } from 'lucide-react';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:3001';
 
@@ -36,14 +40,6 @@ async function api<T>(path: string, init: { method?: string; body?: unknown } = 
   return payload as T;
 }
 
-const card: CSSProperties = { background: '#fff', border: '1px solid #E2E8F0', borderRadius: 14, padding: 20, display: 'grid', gap: 12, maxWidth: 760, margin: '0 auto 16px' };
-const label: CSSProperties = { fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 4 };
-const input: CSSProperties = { width: '100%', padding: '10px 12px', border: '1px solid #CBD5E1', borderRadius: 10, font: 'inherit', boxSizing: 'border-box' };
-const button: CSSProperties = { padding: '10px 16px', borderRadius: 10, border: 'none', background: '#1A56DB', color: '#fff', fontWeight: 800, cursor: 'pointer' };
-const muted: CSSProperties = { color: '#64748B', fontSize: 13, margin: 0 };
-const statusColour = (s: string) => (s === 'received' ? '#15803D' : s === 'needs_review' ? '#B45309' : '#B91C1C');
-const statusWord = (s: string) => (s === 'received' ? 'Received' : s === 'needs_review' ? 'Needs review' : 'Missing');
-
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -51,6 +47,53 @@ function fileToBase64(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('Could not read that file.'));
     reader.readAsDataURL(file);
   });
+}
+
+const muted: CSSProperties = { color: '#64748b', fontSize: 14, margin: 0, lineHeight: 1.55 };
+const centerPage: CSSProperties = { minHeight: '100vh', display: 'grid', alignContent: 'center', justifyContent: 'center', padding: 24, background: '#f8fafc' };
+
+// ─── The same dot-and-pill status badge used across the consumer app ─────────
+
+function Pill({ bg, text, dot, children }: { bg: string; text: string; dot: string; children: ReactNode }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 20, background: bg, fontSize: 12, fontWeight: 700, color: text, whiteSpace: 'nowrap' }}>
+      <span style={{ width: 6, height: 6, borderRadius: 3, background: dot, flexShrink: 0 }} />
+      {children}
+    </span>
+  );
+}
+
+const ITEM_STATUS_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
+  received:     { bg: '#D1FAE5', text: '#065F46', dot: '#10B981' },
+  needs_review: { bg: '#FEF3C7', text: '#92400E', dot: '#F59E0B' },
+  missing:      { bg: '#FEF2F2', text: '#991B1B', dot: '#DC2626' },
+};
+const itemStatusWord = (s: string) => (s === 'received' ? 'Received' : s === 'needs_review' ? 'Needs review' : 'Missing');
+function ItemStatusPill({ status }: { status: string }) {
+  const c = ITEM_STATUS_COLORS[status] ?? ITEM_STATUS_COLORS.missing;
+  return <Pill bg={c.bg} text={c.text} dot={c.dot}>{itemStatusWord(status)}</Pill>;
+}
+
+const OVERALL_STATUS_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
+  'Complete':      { bg: '#D1FAE5', text: '#065F46', dot: '#10B981' },
+  'Needs review':  { bg: '#FEF3C7', text: '#92400E', dot: '#F59E0B' },
+  'Missing items': { bg: '#FEF2F2', text: '#991B1B', dot: '#DC2626' },
+};
+function OverallStatusPill({ label }: { label: string }) {
+  const c = OVERALL_STATUS_COLORS[label] ?? OVERALL_STATUS_COLORS['Missing items'];
+  return <Pill bg={c.bg} text={c.text} dot={c.dot}>{label}</Pill>;
+}
+
+// ─── The brand lockup, shared by every business-product screen ───────────────
+
+function BrandMark({ to }: { to?: string }) {
+  const mark = (
+    <>
+      <img src="/logo-icon.png" alt="" />
+      <span className="brand-word"><b>Visa</b> With <b className="brand-ease">Ease</b></span>
+    </>
+  );
+  return to ? <Link className="brand" to={to}>{mark}</Link> : <span className="brand">{mark}</span>;
 }
 
 // ─── The supplier's page ─────────────────────────────────────────────────────
@@ -94,49 +137,64 @@ export function SupplyPage() {
     }
   }
 
-  if (error) return <main style={{ padding: 32, fontFamily: 'Inter, system-ui, sans-serif' }}><div style={card}><h1 style={{ fontSize: 20, margin: 0 }}>This link is not available</h1><p style={muted}>{error}</p></div></main>;
-  if (!view) return <main style={{ padding: 32 }}><p style={muted}>Loading…</p></main>;
+  if (error) {
+    return (
+      <main style={centerPage}>
+        <section className="settings-card" style={{ maxWidth: 420, textAlign: 'center' }}>
+          <h1 style={{ fontSize: 20, margin: '0 0 8px', fontFamily: "'Plus Jakarta Sans', Inter, sans-serif", color: '#0f172a' }}>This link is not available</h1>
+          <p style={muted}>{error}</p>
+        </section>
+      </main>
+    );
+  }
+  if (!view) return <main style={centerPage}><p style={muted}>Loading…</p></main>;
 
   const statusOf = (id: string) => view.readiness.items.find((x) => x.itemId === id);
   return (
-    <main style={{ padding: '32px 16px', fontFamily: 'Inter, system-ui, sans-serif', background: '#F8FAFC', minHeight: '100vh' }}>
-      <section style={card}>
-        <p style={{ ...muted, fontWeight: 700 }}>Document request from {view.requestedBy}</p>
-        <h1 style={{ fontSize: 22, margin: 0, color: '#0B1F4B' }}>{view.title}</h1>
-        <p style={muted}>Upload each document below. Link valid until {new Date(view.expiresAt).toLocaleDateString()}.</p>
-        <div>
-          <div style={{ height: 8, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
-            <div style={{ width: `${view.readiness.percent}%`, height: '100%', background: '#1A56DB' }} />
-          </div>
-          <p style={{ ...muted, marginTop: 6 }}>{view.readiness.percent}% of required documents received</p>
-        </div>
-      </section>
-      {view.items.map((item) => {
-        const st = statusOf(item.id);
-        return (
-          <section key={item.id} style={card} aria-label={item.title}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
-              <strong style={{ color: '#0F172A' }}>{item.title}{item.required ? '' : ' (optional)'}</strong>
-              <span style={{ fontWeight: 800, fontSize: 13, color: statusColour(st?.status ?? 'missing') }}>{statusWord(st?.status ?? 'missing')}</span>
-            </div>
-            {item.description && <p style={muted}>{item.description}</p>}
-            {st?.note && <p style={{ ...muted, color: '#B45309' }}>{st.note}</p>}
-            <div style={{ display: 'grid', gap: 8, gridTemplateColumns: '1fr', maxWidth: 360 }}>
-              <label style={label}>Expiry date on this document (if it has one)</label>
-              <input type="date" style={input} value={expiry[item.id] ?? ''} onChange={(e) => setExpiry((x) => ({ ...x, [item.id]: e.target.value }))} />
-              <label style={label}>File (PDF, JPG, PNG or HEIC, up to 10 MB)</label>
-              <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic" disabled={busyItem === item.id}
-                onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(item.id, f); e.target.value = ''; }}
-                aria-label={`Upload ${item.title}`} />
-            </div>
-            {busyItem === item.id && <p style={muted}>Uploading…</p>}
-            {notice[item.id] && <p style={muted}>{notice[item.id]}</p>}
-          </section>
-        );
-      })}
-      <p style={{ ...muted, textAlign: 'center', maxWidth: 760, margin: '0 auto' }}>
-        Visa With Ease checks that each file is present, readable and in date. {view.requestedBy} decides whether to accept it.
-      </p>
+    <main style={{ background: '#f8fafc', minHeight: '100vh' }}>
+      <header style={{ padding: '24px 16px 4px', display: 'flex', justifyContent: 'center' }}>
+        <BrandMark />
+      </header>
+      <div style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px 48px', display: 'grid', gap: 16 }}>
+        <section className="settings-card">
+          <p style={{ color: '#64748b', fontWeight: 700, margin: 0, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Document request from {view.requestedBy}</p>
+          <h1 style={{ fontSize: 22, margin: '6px 0 4px', fontFamily: "'Plus Jakarta Sans', Inter, sans-serif", color: '#0b1f4b' }}>{view.title}</h1>
+          <p style={muted}>Upload each document below. Link valid until {new Date(view.expiresAt).toLocaleDateString()}.</p>
+          <div className="b2b-progress" style={{ marginTop: 6 }}><span style={{ width: `${view.readiness.percent}%` }} /></div>
+          <p style={{ ...muted, fontSize: 13 }}>{view.readiness.percent}% of required documents received</p>
+        </section>
+
+        {view.items.map((item) => {
+          const st = statusOf(item.id);
+          return (
+            <section key={item.id} className="settings-card" aria-label={item.title}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
+                <strong style={{ color: '#0f172a' }}>{item.title}{item.required ? '' : ' (optional)'}</strong>
+                <ItemStatusPill status={st?.status ?? 'missing'} />
+              </div>
+              {item.description && <p style={muted}>{item.description}</p>}
+              {st?.note && <p style={{ ...muted, color: '#92400e', fontWeight: 700 }}>{st.note}</p>}
+              <div style={{ display: 'grid', gap: 10, maxWidth: 360 }}>
+                <div className="b2b-field">
+                  <label htmlFor={`exp-${item.id}`}>Expiry date on this document (if it has one)</label>
+                  <input id={`exp-${item.id}`} type="date" value={expiry[item.id] ?? ''} onChange={(e) => setExpiry((x) => ({ ...x, [item.id]: e.target.value }))} />
+                </div>
+                <div className="b2b-field">
+                  <label htmlFor={`file-${item.id}`}>File (PDF, JPG, PNG or HEIC, up to 10 MB)</label>
+                  <input id={`file-${item.id}`} type="file" accept="application/pdf,image/jpeg,image/png,image/heic" disabled={busyItem === item.id}
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(item.id, f); e.target.value = ''; }}
+                    aria-label={`Upload ${item.title}`} />
+                </div>
+              </div>
+              {busyItem === item.id && <p style={muted}>Uploading…</p>}
+              {notice[item.id] && <p style={muted}>{notice[item.id]}</p>}
+            </section>
+          );
+        })}
+        <p style={{ ...muted, textAlign: 'center', padding: '8px 0 16px' }}>
+          Visa With Ease checks that each file is present, readable and in date. {view.requestedBy} decides whether to accept it.
+        </p>
+      </div>
     </main>
   );
 }
@@ -215,92 +273,140 @@ export function B2BDashboardPage() {
     await refresh();
   }
 
-  if (org === undefined) return <main style={{ padding: 32 }}><p style={muted}>Loading…</p></main>;
+  if (org === undefined) return <main style={centerPage}><p style={muted}>Loading…</p></main>;
 
   return (
     <BusinessFrame>
-      {error && <div style={{ ...card, borderColor: '#FECACA', color: '#991B1B' }} role="alert">{error}</div>}
-      {!org && (
-        <section style={card}>
-          <h1 style={{ fontSize: 20, margin: 0 }}>Set up your company</h1>
-          <label style={label} htmlFor="company">Company name</label>
-          <input id="company" style={input} value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
-          <button style={button} disabled={!companyName.trim()} onClick={createCompany}>Create company</button>
-        </section>
-      )}
-      {org && (
-        <>
-          <section style={card}>
-            <h1 style={{ fontSize: 20, margin: 0 }}>{org.name}</h1>
-            <h2 style={{ fontSize: 15, margin: '8px 0 0' }}>Checklists</h2>
-            <label style={label} htmlFor="tpl">Checklist name</label>
-            <input id="tpl" style={input} value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="New supplier onboarding" />
-            <label style={label} htmlFor="items">One document per line (add “(optional)” to make one optional)</label>
-            <textarea id="items" style={{ ...input, minHeight: 110 }} value={tplItems} onChange={(e) => setTplItems(e.target.value)} placeholder={'Trade licence\nInsurance certificate\nBank details (optional)'} />
-            <button style={button} disabled={!tplName.trim() || !tplItems.trim()} onClick={createTemplate}>Save checklist</button>
-            {templates.map((t) => <p key={t.id} style={muted}>• {t.name} — {t.items.length} items</p>)}
-          </section>
+      <section className="page">
+        <div className="page-title">
+          <div>
+            <p>Business</p>
+            <h1>{org ? org.name : 'Set up your company'}</h1>
+          </div>
+        </div>
 
-          <section style={card}>
-            <h2 style={{ fontSize: 15, margin: 0 }}>Send a request</h2>
-            <label style={label} htmlFor="sup-name">Supplier name</label>
-            <input id="sup-name" style={input} value={supplier.name} onChange={(e) => setSupplier({ ...supplier, name: e.target.value })} />
-            <label style={label} htmlFor="sup-email">Supplier email</label>
-            <input id="sup-email" style={input} value={supplier.email} onChange={(e) => setSupplier({ ...supplier, email: e.target.value })} />
-            <label style={label} htmlFor="sup-tpl">Checklist</label>
-            <select id="sup-tpl" style={input} value={supplier.templateId} onChange={(e) => setSupplier({ ...supplier, templateId: e.target.value })}>
-              <option value="">Choose a checklist</option>
-              {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-            <button style={button} disabled={!supplier.name || !supplier.email || !supplier.templateId} onClick={sendRequest}>Create link</button>
-            {sentLink && <p style={{ ...muted, wordBreak: 'break-all' }}>Send this link to the supplier (shown once): <strong>{sentLink}</strong></p>}
-          </section>
+        {error && <div className="form-error" role="alert" style={{ maxWidth: 760, marginBottom: 16 }}>{error}</div>}
 
-          <section style={card}>
-            <h2 style={{ fontSize: 15, margin: 0 }}>Requests</h2>
-            {requests.length === 0 && <p style={muted}>No requests yet.</p>}
-            {requests.map((r) => (
-              <button key={r.id} onClick={() => open(r.id)} style={{ ...input, textAlign: 'left', cursor: 'pointer', background: '#fff' }}>
-                <strong>{r.supplierName}</strong> · {r.title} — {r.percent}% · {r.status}{r.revoked ? ' · cancelled' : ''}
-              </button>
-            ))}
+        {!org && (
+          <section className="settings-card" style={{ maxWidth: 480 }}>
+            <div className="b2b-field">
+              <label htmlFor="company">Company name</label>
+              <input id="company" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
+            </div>
+            <button className="primary-button" disabled={!companyName.trim()} onClick={createCompany}>Create company</button>
           </section>
+        )}
 
-          {detail && (
-            <section style={card} aria-label="Readiness">
-              <h2 style={{ fontSize: 15, margin: 0 }}>{detail.request.supplierName}: {detail.readiness.percent}% complete</h2>
-              <p style={muted}>{detail.status} · {detail.readiness.received} received · {detail.readiness.needsReview} need review · {detail.readiness.missing} missing</p>
-              {detail.readiness.items.map((i) => (
-                <div key={i.itemId} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span>{i.title}{i.required ? '' : ' (optional)'}{i.note ? ` — ${i.note}` : ''}</span>
-                  <strong style={{ color: statusColour(i.status) }}>{statusWord(i.status)}</strong>
+        {org && (
+          <div style={{ display: 'grid', gap: 20, maxWidth: 760 }}>
+            <section className="settings-card">
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><FileText size={18} color="#1a56db" /> Checklists</h2>
+              <div className="b2b-field">
+                <label htmlFor="tpl">Checklist name</label>
+                <input id="tpl" value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="New supplier onboarding" />
+              </div>
+              <div className="b2b-field">
+                <label htmlFor="items">One document per line (add “(optional)” to make one optional)</label>
+                <textarea id="items" style={{ minHeight: 110 }} value={tplItems} onChange={(e) => setTplItems(e.target.value)} placeholder={'Trade licence\nInsurance certificate\nBank details (optional)'} />
+              </div>
+              <button className="primary-button" disabled={!tplName.trim() || !tplItems.trim()} onClick={createTemplate} style={{ justifySelf: 'start' }}>Save checklist</button>
+              {templates.length > 0 && (
+                <div style={{ display: 'grid', gap: 6, marginTop: 2 }}>
+                  {templates.map((t) => (
+                    <p key={t.id} style={{ ...muted, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <CheckCircle2 size={14} color="#94a3b8" /> {t.name} — {t.items.length} items
+                    </p>
+                  ))}
                 </div>
-              ))}
-              <p style={muted}>The decision to accept or reject this supplier is yours. Visa With Ease does not approve or certify suppliers.</p>
-              {!detail.request.revoked && <button style={{ ...button, background: '#B91C1C' }} onClick={() => revoke(detail.request.id)}>Cancel this link</button>}
+              )}
             </section>
-          )}
-        </>
-      )}
+
+            <section className="settings-card">
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><Upload size={18} color="#1a56db" /> Send a request</h2>
+              <div className="b2b-field">
+                <label htmlFor="sup-name">Supplier name</label>
+                <input id="sup-name" value={supplier.name} onChange={(e) => setSupplier({ ...supplier, name: e.target.value })} />
+              </div>
+              <div className="b2b-field">
+                <label htmlFor="sup-email">Supplier email</label>
+                <input id="sup-email" value={supplier.email} onChange={(e) => setSupplier({ ...supplier, email: e.target.value })} />
+              </div>
+              <div className="b2b-field">
+                <label htmlFor="sup-tpl">Checklist</label>
+                <select id="sup-tpl" value={supplier.templateId} onChange={(e) => setSupplier({ ...supplier, templateId: e.target.value })}>
+                  <option value="">Choose a checklist</option>
+                  {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </div>
+              <button className="primary-button" disabled={!supplier.name || !supplier.email || !supplier.templateId} onClick={sendRequest} style={{ justifySelf: 'start' }}>Create link</button>
+              {sentLink && (
+                <p className="form-success" style={{ wordBreak: 'break-all' }}>Send this link to the supplier (shown once): <strong>{sentLink}</strong></p>
+              )}
+            </section>
+
+            <section className="settings-card">
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><Clock size={18} color="#1a56db" /> Requests</h2>
+              {requests.length === 0 && <p style={muted}>No requests yet.</p>}
+              {requests.length > 0 && (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {requests.map((r) => (
+                    <button key={r.id} className="b2b-request-row" onClick={() => open(r.id)}>
+                      <span><strong style={{ color: '#0f172a' }}>{r.supplierName}</strong> <span style={{ color: '#64748b' }}>· {r.title}</span></span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ fontWeight: 800, color: '#0f172a' }}>{r.percent}%</span>
+                        {r.revoked ? <span style={{ color: '#94a3b8', fontSize: 12, fontWeight: 700 }}>Cancelled</span> : <OverallStatusPill label={r.status} />}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {detail && (
+              <section className="settings-card" aria-label="Readiness">
+                <h2 style={{ fontSize: 15, margin: '0 0 2px' }}>{detail.request.supplierName}: {detail.readiness.percent}% complete</h2>
+                <p style={muted}>{detail.readiness.received} received · {detail.readiness.needsReview} need review · {detail.readiness.missing} missing</p>
+                <div>
+                  {detail.readiness.items.map((i) => (
+                    <div key={i.itemId} className="b2b-item-row">
+                      <span>{i.title}{i.required ? '' : ' (optional)'}{i.note ? <span style={{ color: '#92400e' }}> — {i.note}</span> : ''}</span>
+                      <ItemStatusPill status={i.status} />
+                    </div>
+                  ))}
+                </div>
+                <p style={{ ...muted, fontSize: 13 }}>The decision to accept or reject this supplier is yours. Visa With Ease does not approve or certify suppliers.</p>
+                {!detail.request.revoked && (
+                  <button className="primary-button" style={{ background: '#b91c1c', justifySelf: 'start' }} onClick={() => revoke(detail.request.id)}>Cancel this link</button>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+      </section>
     </BusinessFrame>
   );
 }
 
 // ─── Business sign-in and registration (their own door) ──────────────────────
 
-function BusinessFrame({ children }: { children: React.ReactNode }) {
+function BusinessFrame({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const signedIn = !!token();
   return (
-    <main style={{ fontFamily: 'Inter, system-ui, sans-serif', background: '#F8FAFC', minHeight: '100vh', padding: '0 0 32px' }}>
-      <header style={{ background: '#0B1F4B', color: '#fff', padding: '14px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <strong>Visa With Ease for Business</strong>
-        {token() && (
-          <button style={{ ...button, background: 'transparent', border: '1px solid rgba(255,255,255,0.4)' }}
-            onClick={() => { localStorage.removeItem(BUSINESS_SESSION_KEY); navigate('/business/sign-in'); }}>Sign out</button>
-        )}
+    <div style={{ background: '#f8fafc', minHeight: '100vh' }}>
+      <header className="topbar" style={{ justifyContent: 'space-between' }}>
+        <BrandMark to="/business" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <span className="b2b-topbar-tag">For Business</span>
+          {signedIn && (
+            <button className="logout-button" onClick={() => { localStorage.removeItem(BUSINESS_SESSION_KEY); navigate('/business/sign-in'); }}>
+              Sign out
+            </button>
+          )}
+        </div>
       </header>
-      <div style={{ padding: '24px 16px' }}>{children}</div>
-    </main>
+      {children}
+    </div>
   );
 }
 
@@ -320,19 +426,26 @@ export function BusinessSignInPage() {
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return (
-    <BusinessFrame>
-      <section style={card}>
-        <h1 style={{ fontSize: 20, margin: 0, color: '#0B1F4B' }}>Business sign in</h1>
+    <main className="auth-page">
+      <section className="auth-panel">
+        <BrandMark to="/business" />
+        <p>For business accounts</p>
+        <h1>Business sign in</h1>
         <p style={muted}>For companies that request documents from suppliers. Personal visa accounts sign in on the main app.</p>
-        <label style={label} htmlFor="biz-email">Work email</label>
-        <input id="biz-email" style={input} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
-        <label style={label} htmlFor="biz-pass">Password</label>
-        <input id="biz-pass" type="password" style={input} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-        {error && <p role="alert" style={{ ...muted, color: '#B91C1C' }}>{error}</p>}
-        <button style={button} disabled={busy || !email || !password} onClick={submit}>Sign in</button>
-        <p style={muted}>New company? <a href="/business/register" style={{ color: '#1A56DB' }}>Create a business account</a></p>
+        <form className="auth-form" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          <label>Work email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required /></label>
+          <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
+          {error && <div className="form-error" role="alert">{error}</div>}
+          <button className="primary-button" type="submit" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        </form>
+        <p style={muted}>New company? <Link to="/business/register" style={{ color: '#1a56db', fontWeight: 700 }}>Create a business account</Link></p>
       </section>
-    </BusinessFrame>
+      <section className="auth-side">
+        <Building2 size={34} />
+        <h2>Know exactly what's missing</h2>
+        <p>Send a checklist link to any supplier — no account needed on their side. Track what's received, what needs a second look, and what's still outstanding.</p>
+      </section>
+    </main>
   );
 }
 
@@ -352,25 +465,29 @@ export function BusinessRegisterPage() {
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return (
-    <BusinessFrame>
-      <section style={card}>
-        <h1 style={{ fontSize: 20, margin: 0, color: '#0B1F4B' }}>Create a business account</h1>
+    <main className="auth-page">
+      <section className="auth-panel">
+        <BrandMark to="/business" />
+        <p>For business accounts</p>
+        <h1>Create a business account</h1>
         <p style={muted}>For adults who manage documents for a company. The account is separate from personal visa accounts.</p>
-        <label style={label} htmlFor="r-name">Your name</label>
-        <input id="r-name" style={input} value={form.name} onChange={set('name')} />
-        <label style={label} htmlFor="r-company">Company name</label>
-        <input id="r-company" style={input} value={form.companyName} onChange={set('companyName')} />
-        <label style={label} htmlFor="r-email">Work email</label>
-        <input id="r-email" style={input} value={form.email} onChange={set('email')} autoComplete="username" />
-        <label style={label} htmlFor="r-pass">Password (8 or more characters)</label>
-        <input id="r-pass" type="password" style={input} value={form.password} onChange={set('password')} autoComplete="new-password" />
-        <label style={label} htmlFor="r-dob">Date of birth (YYYY-MM-DD)</label>
-        <input id="r-dob" style={input} value={form.dateOfBirth} onChange={set('dateOfBirth')} placeholder="1985-03-20" />
-        {error && <p role="alert" style={{ ...muted, color: '#B91C1C' }}>{error}</p>}
-        <button style={button} disabled={busy || !form.name || !form.companyName || !form.email || !form.password || !form.dateOfBirth} onClick={submit}>Create account</button>
-        <p style={muted}>Already registered? <a href="/business/sign-in" style={{ color: '#1A56DB' }}>Sign in</a></p>
+        <form className="auth-form" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          <label>Your name<input value={form.name} onChange={set('name')} required /></label>
+          <label>Company name<input value={form.companyName} onChange={set('companyName')} required /></label>
+          <label>Work email<input type="email" value={form.email} onChange={set('email')} autoComplete="username" required /></label>
+          <label>Password (8 or more characters)<input type="password" value={form.password} onChange={set('password')} autoComplete="new-password" minLength={8} required /></label>
+          <label>Date of birth (YYYY-MM-DD)<input value={form.dateOfBirth} onChange={set('dateOfBirth')} placeholder="1985-03-20" required /></label>
+          {error && <div className="form-error" role="alert">{error}</div>}
+          <button className="primary-button" type="submit" disabled={busy || !form.name || !form.companyName || !form.email || !form.password || !form.dateOfBirth}>{busy ? 'Creating…' : 'Create account'}</button>
+        </form>
+        <p style={muted}>Already registered? <Link to="/business/sign-in" style={{ color: '#1a56db', fontWeight: 700 }}>Sign in</Link></p>
       </section>
-    </BusinessFrame>
+      <section className="auth-side">
+        <Building2 size={34} />
+        <h2>One link per supplier, no accounts to manage</h2>
+        <p>Build a checklist once, send a tokenised link to each supplier, and watch readiness update as documents come in.</p>
+      </section>
+    </main>
   );
 }
 

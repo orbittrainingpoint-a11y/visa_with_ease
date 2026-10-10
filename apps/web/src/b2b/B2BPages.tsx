@@ -217,7 +217,7 @@ export function B2BDashboardPage() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [detail, setDetail] = useState<RequestDetail | null>(null);
-  const [sentLink, setSentLink] = useState<string | null>(null);
+  const [sentLink, setSentLink] = useState<{ url: string; emailed: boolean; supplierEmail: string } | null>(null);
   const [error, setError] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [tplName, setTplName] = useState('');
@@ -255,8 +255,8 @@ export function B2BDashboardPage() {
   async function sendRequest() {
     setError('');
     try {
-      const sent = await api<{ requestId: string; link: string }>('/b2b/requests', { body: { templateId: supplier.templateId, supplierName: supplier.name, supplierEmail: supplier.email } });
-      setSentLink(`${window.location.origin}${sent.link}`);
+      const sent = await api<{ requestId: string; link: string; emailed: boolean }>('/b2b/requests', { body: { templateId: supplier.templateId, supplierName: supplier.name, supplierEmail: supplier.email } });
+      setSentLink({ url: `${window.location.origin}${sent.link}`, emailed: sent.emailed, supplierEmail: supplier.email });
       setSupplier({ name: '', email: '', templateId: '' });
       await refresh();
     } catch (e) { setError((e as Error).message); }
@@ -340,7 +340,11 @@ export function B2BDashboardPage() {
               </div>
               <button className="primary-button" disabled={!supplier.name || !supplier.email || !supplier.templateId} onClick={sendRequest} style={{ justifySelf: 'start' }}>Create link</button>
               {sentLink && (
-                <p className="form-success" style={{ wordBreak: 'break-all' }}>Send this link to the supplier (shown once): <strong>{sentLink}</strong></p>
+                <p className="form-success" style={{ wordBreak: 'break-all' }}>
+                  {sentLink.emailed
+                    ? <>Emailed to {sentLink.supplierEmail}. You can also copy the link (shown once): <strong>{sentLink.url}</strong></>
+                    : <>Email delivery isn't configured — copy this link and send it yourself (shown once): <strong>{sentLink.url}</strong></>}
+                </p>
               )}
             </section>
 

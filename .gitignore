@@ -9,6 +9,7 @@ build/
 !.env.example
 !.env.production.example
 !apps/backend/.env.production.example
+!deploy/business/.env.business.example
 coverage/
 *.log
 app_logcat.txt
@@ -18,6 +19,7 @@ test-results/
 playwright-report/
 *.md
 !DEPLOY.md
+!deploy/business/README.md
 apps/backend/firebase-service-account*.json
 apps/mobile/*.apk
 apps/web/lighthouse-reports/

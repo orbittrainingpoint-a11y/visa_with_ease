@@ -8,6 +8,19 @@ import express, { type Request, type RequestHandler, type Response } from 'expre
 import { readiness, overallLabel, type ReceivedDocument, type TemplateItem } from './checklist.js';
 import { saveSupplierFile, type B2BRepo, type BusinessRequest, type Organisation, type Template } from './store.js';
 import { uploadProblem } from '../services/compliance.js';
+import { isEmailConfigured, sendEmail } from '../services/email.js';
+
+function supplierLinkEmailHtml(companyName: string, title: string, url: string, expiresAt: string): string {
+  const until = new Date(expiresAt).toLocaleDateString();
+  return `
+    <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
+      <h2 style="color:#0B1F4B">${companyName} has requested some documents</h2>
+      <p style="color:#334155">${companyName} is asking you to supply documents for “${title}”. No account is needed — the link below is all that's required.</p>
+      <a href="${url}" style="display:inline-block;background:#1A56DB;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;margin:16px 0">Review and upload</a>
+      <p style="color:#94A3B8;font-size:12px;margin-top:24px">This link is valid until ${until}. If you weren't expecting this, you can ignore this email — nothing is shared until you open the link.</p>
+    </div>
+  `;
+}
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const isoNow = () => new Date().toISOString();
@@ -99,7 +112,18 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler, requireBus
       documents: [],
     };
     await repo.saveRequest(request);
-    res.status(201).json({ requestId: request.id, token, link: `/supply/${token}`, api: `/b2b/supply/${token}`, expiresAt: request.expiresAt });
+    const link = `/supply/${token}`;
+    let emailed = false;
+    if (isEmailConfigured()) {
+      try {
+        const url = `${process.env.FRONTEND_URL ?? 'http://localhost:5174'}${link}`;
+        emailed = await sendEmail(supplierEmail, `${org.name} needs some documents from you`, supplierLinkEmailHtml(org.name, request.title, url, request.expiresAt));
+      } catch {
+        // The link still works either way — it's shown below for the company to send themselves.
+        emailed = false;
+      }
+    }
+    res.status(201).json({ requestId: request.id, token, link, api: `/b2b/supply/${token}`, expiresAt: request.expiresAt, emailed });
   }));
 
   router.get('/requests', company, wrap(async (req, res) => {

@@ -84,6 +84,7 @@ test('Send a request — the supplier opens a link, sees the checklist, and uplo
   const sent = await call('POST', '/b2b/requests', { templateId: tpl.body.template.id, supplierName: 'Acme Trading', supplierEmail: 'ops@acme.example.com' }, buyer);
   assert.equal(sent.res.status, 201);
   assert.ok(sent.body.token && sent.body.link.startsWith('/supply/') && sent.body.api.startsWith('/b2b/supply/'), 'a unique link is created');
+  assert.equal(sent.body.emailed, false, 'no SMTP configured in tests — the link still works, it just was not emailed');
 
   const link = await call('GET', sent.body.api);
   assert.equal(link.res.status, 200);

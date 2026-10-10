@@ -10,7 +10,9 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { Building2, CheckCircle2, Clock, FileText, Upload } from 'lucide-react';
+import { Building2, CheckCircle2, Clock, FileText, Ship, Upload } from 'lucide-react';
+import { parseChecklistLines } from './checklistText';
+import { STARTER_TEMPLATES, starterTemplateText } from './starterTemplates';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:3001';
 
@@ -222,6 +224,7 @@ export function B2BDashboardPage() {
   const [companyName, setCompanyName] = useState('');
   const [tplName, setTplName] = useState('');
   const [tplItems, setTplItems] = useState('');
+  const [starterSummary, setStarterSummary] = useState('');
   const [supplier, setSupplier] = useState({ name: '', email: '', templateId: '' });
 
   async function refresh() {
@@ -245,11 +248,16 @@ export function B2BDashboardPage() {
 
   async function createTemplate() {
     setError('');
-    const items = tplItems.split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
-      const optional = /\(optional\)\s*$/i.test(line);
-      return { title: line.replace(/\(optional\)\s*$/i, '').trim(), required: !optional };
-    });
-    try { await api('/b2b/templates', { body: { name: tplName, items } }); setTplName(''); setTplItems(''); await refresh(); } catch (e) { setError((e as Error).message); }
+    const items = parseChecklistLines(tplItems);
+    try { await api('/b2b/templates', { body: { name: tplName, items } }); setTplName(''); setTplItems(''); setStarterSummary(''); await refresh(); } catch (e) { setError((e as Error).message); }
+  }
+
+  function useStarter(id: string) {
+    const starter = STARTER_TEMPLATES.find((s) => s.id === id);
+    if (!starter) return;
+    setTplName(starter.name);
+    setTplItems(starterTemplateText(starter));
+    setStarterSummary(starter.summary);
   }
 
   async function sendRequest() {
@@ -301,13 +309,26 @@ export function B2BDashboardPage() {
           <div style={{ display: 'grid', gap: 20, maxWidth: 760 }}>
             <section className="settings-card">
               <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><FileText size={18} color="#1a56db" /> Checklists</h2>
+
+              <div className="b2b-field">
+                <label>Start from a template</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {STARTER_TEMPLATES.map((s) => (
+                    <button key={s.id} type="button" className="secondary-button" onClick={() => useStarter(s.id)} title={s.summary}>
+                      <Ship size={15} /> {s.name}
+                    </button>
+                  ))}
+                </div>
+                {starterSummary && <p style={{ ...muted, fontSize: 12 }}>{starterSummary}</p>}
+              </div>
+
               <div className="b2b-field">
                 <label htmlFor="tpl">Checklist name</label>
                 <input id="tpl" value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="New supplier onboarding" />
               </div>
               <div className="b2b-field">
-                <label htmlFor="items">One document per line (add “(optional)” to make one optional)</label>
-                <textarea id="items" style={{ minHeight: 110 }} value={tplItems} onChange={(e) => setTplItems(e.target.value)} placeholder={'Trade licence\nInsurance certificate\nBank details (optional)'} />
+                <label htmlFor="items">One document per line — add “— ” and a note the supplier will see, and/or “(optional)” to make one optional</label>
+                <textarea id="items" style={{ minHeight: 110 }} value={tplItems} onChange={(e) => setTplItems(e.target.value)} placeholder={'Trade licence\nInsurance certificate — covers loss or damage in transit (optional)'} />
               </div>
               <button className="primary-button" disabled={!tplName.trim() || !tplItems.trim()} onClick={createTemplate} style={{ justifySelf: 'start' }}>Save checklist</button>
               {templates.length > 0 && (

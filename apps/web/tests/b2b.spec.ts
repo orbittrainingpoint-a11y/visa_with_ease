@@ -48,6 +48,39 @@ test('a company sends a checklist link; the supplier uploads with no account; re
   await expect(page.getByRole('region', { name: 'Readiness' })).toContainText('Visa With Ease does not approve or certify suppliers');
 });
 
+test('the Import / Export Documents starter fills the checklist form, and the supplier sees the guidance', async ({ page, request }) => {
+  const session = await businessAccount(request);
+  await useBusinessSession(page, session);
+  await page.goto('/business');
+  await expect(page.getByRole('heading', { name: 'Gulf Supplies LLC' })).toBeVisible();
+
+  await page.getByRole('button', { name: /Import \/ Export Documents/ }).click();
+  await expect(page.getByLabel('Checklist name')).toHaveValue('Import / Export Documents');
+  const items = await page.getByLabel(/One document per line/).inputValue();
+  expect(items).toContain('Commercial Invoice — States the goods, quantity, price and terms of sale between buyer and seller.');
+  expect(items).toContain('(optional)');
+
+  await page.getByRole('button', { name: 'Save checklist' }).click();
+  await expect(page.getByText(/Import \/ Export Documents — \d+ items/)).toBeVisible();
+
+  // Send it to a supplier and confirm the per-document guidance reaches their page.
+  await page.getByLabel('Supplier name').fill('Acme Trading');
+  await page.getByLabel('Supplier email').fill('ops@acme.example.com');
+  await page.getByLabel('Checklist', { exact: true }).selectOption({ label: 'Import / Export Documents' });
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await expect(page.locator('p.form-success')).toBeVisible();
+  const sentText = await page.locator('p.form-success').innerText();
+  const supplyPath = sentText.match(/\/supply\/\S+/)?.[0];
+  expect(supplyPath).toBeTruthy();
+
+  await page.goto(supplyPath!);
+  await expect(page.getByRole('heading', { name: 'Import / Export Documents' })).toBeVisible();
+  const invoice = page.getByRole('region', { name: 'Commercial Invoice' });
+  await expect(invoice.getByText('States the goods, quantity, price and terms of sale between buyer and seller.')).toBeVisible();
+  const licence = page.getByRole('region', { name: 'Import or Export Licence' });
+  await expect(licence.getByText('(optional)')).toBeVisible();
+});
+
 test('a bad link shows a clear message and no upload is possible', async ({ page }) => {
   await page.goto('/supply/not-a-real-link');
   await expect(page.getByRole('heading', { name: 'This link is not available' })).toBeVisible();

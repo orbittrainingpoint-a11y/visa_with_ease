@@ -15,13 +15,16 @@ coverage/
 app_logcat.txt
 apps/mobile/android/
 apps/mobile/ios/
+apps/business-mobile/android/
+apps/business-mobile/ios/
 test-results/
 playwright-report/
 *.md
 !DEPLOY.md
 !deploy/business/README.md
+!apps/business-mobile/README.md
 apps/backend/firebase-service-account*.json
-apps/mobile/*.apk
+*.apk
 apps/web/lighthouse-reports/
 *.tsbuildinfo
 apps/mobile/e2e/shots/

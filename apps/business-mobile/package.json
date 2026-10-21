@@ -1,0 +1,30 @@
+{
+  "name": "@visaiq/business-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "postinstall": "node scripts/patch-webview-gradle.js",
+    "start": "cross-env EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 expo start --lan --clear --port 8083",
+    "android": "expo run:android",
+    "prebuild": "expo prebuild --platform android",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "ios": "expo run:ios"
+  },
+  "dependencies": {
+    "expo": "~54.0.35",
+    "expo-constants": "~18.0.13",
+    "expo-splash-screen": "~31.0.13",
+    "expo-status-bar": "~3.0.9",
+    "react": "^19.1.0",
+    "react-native": "^0.81.5",
+    "react-native-safe-area-context": "5.6.0",
+    "react-native-webview": "13.13.5"
+  },
+  "devDependencies": {
+    "@types/react": "~19.1.10",
+    "cross-env": "^7.0.3",
+    "typescript": "~5.9.3"
+  }
+}

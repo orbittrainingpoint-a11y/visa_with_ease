@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Visa With Ease — Business",
+    "slug": "visaiq-business",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "visaiqbusiness",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["android"],
+    "icon": "./assets/app-icon-1024.png",
+    "android": {
+      "package": "app.visaiq.business",
+      "minSdkVersion": 26,
+      "targetSdkVersion": 35,
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/app-icon-1024.png",
+        "backgroundColor": "#0B1F4B"
+      },
+      "permissions": ["android.permission.CAMERA"],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/logo-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B1F4B"
+        }
+      ]
+    ]
+  }
+}

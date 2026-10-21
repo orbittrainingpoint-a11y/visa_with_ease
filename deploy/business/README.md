@@ -65,6 +65,22 @@ the two business containers. There is no nginx reverse proxy in front of this pr
 Without SMTP configured, the link is still created and shown once in the company's dashboard for them to send
 themselves; nothing fails either way.
 
+## Automated document checks
+
+When a supplier uploads a file, `POST /b2b/supply/:token/documents` sends it to Gemini vision (same
+provider/approach as the consumer app's own document audit, independent code and prompt) and gets back a
+completeness check: does the file genuinely look like the claimed checklist item, is it legible, and does it
+contain what that kind of document conventionally carries (an invoice's buyer/seller/goods/price, a bill of
+lading's shipper/consignee/carrier, and so on). The result is shown to the supplier immediately and to the
+company on the request's detail page. A clear problem (wrong document, or an overall "issues to fix" score)
+marks the checklist item "needs review" instead of "received" — the same way an expiring document already does.
+
+This requires `AI_MOCK=false` and `GOOGLE_GEMINI_API_KEY` in `.env.business` (not set by default — without
+them, uploads work exactly as before, just with no automated check and `analysis: null`). It is a completeness
+and plausibility check only, never a customs or regulatory ruling — see the prompt in
+`apps/backend/src/b2b/tradeDocumentVision.ts` for exactly what it does and doesn't claim. The requesting
+company always makes the final call on whether to accept a document.
+
 ## Known server issue (not specific to this product)
 
 Plain `http://business.visawithease.com/` currently returns no response. This is a pre-existing, server-wide
@@ -86,7 +102,9 @@ domains, so it needs explicit sign-off before trying again. HTTPS is unaffected.
 
 - Two-factor sign-in for business accounts. (Note: the consumer product has 2FA *enrollment* but doesn't enforce
   it at sign-in either yet — this isn't a business-specific gap, the whole app is in the same state.)
-- The AI document checks (AI credit is currently exhausted).
+- `GOOGLE_GEMINI_API_KEY` / `AI_MOCK=false` aren't set in production yet — the automated document check above is
+  built, tested and verified working (real Gemini call, confirmed end to end) but currently off in production
+  until those are configured.
 - Reminders before a supplier link expires (the link is emailed on creation now; no follow-up reminder exists).
 - Backups and monitoring for the business Firebase project.
 - The real company postal address in `COMPANY_POSTAL_ADDRESS` (still a placeholder).

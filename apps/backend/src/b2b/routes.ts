@@ -5,10 +5,27 @@
 
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import express, { type Request, type RequestHandler, type Response } from 'express';
+import type { AuditResult } from '@visaiq/contracts';
 import { readiness, overallLabel, type ReceivedDocument, type TemplateItem } from './checklist.js';
 import { saveSupplierFile, type B2BRepo, type BusinessRequest, type Organisation, type Template } from './store.js';
+import { analyzeTradeDocument } from './tradeDocumentVision.js';
 import { uploadProblem } from '../services/compliance.js';
 import { isEmailConfigured, sendEmail } from '../services/email.js';
+
+/**
+ * A red_flag finding always means a person should look again. Short of that, an overall
+ * "issues_to_fix" score means the check found real problems even without a single finding
+ * severe enough to be a red flag on its own. "attention_needed"/"excellent" stay out of
+ * this — the document is still marked received, and the full findings are there to read,
+ * but minor notes shouldn't block the checklist the way an expired document does.
+ */
+export function analysisProblemFrom(result: AuditResult | null): string | undefined {
+  if (!result) return undefined;
+  const redFlag = result.findings.find((f) => f.severity === 'red_flag');
+  if (redFlag) return redFlag.title;
+  if (result.status === 'issues_to_fix') return 'The automated check found issues with this document.';
+  return undefined;
+}
 
 function supplierLinkEmailHtml(companyName: string, title: string, url: string, expiresAt: string): string {
   const until = new Date(expiresAt).toLocaleDateString();
@@ -169,18 +186,28 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler, requireBus
     return r;
   }
 
+  /** The most recent uploaded document for a checklist item, so a reloading page can show its analysis again. */
+  function latestDocFor(r: BusinessRequest, itemId: string): (ReceivedDocument & { analysis?: AuditResult }) | undefined {
+    const mine = r.documents.filter((d) => d.itemId === itemId) as Array<ReceivedDocument & { analysis?: AuditResult }>;
+    return mine.length === 0 ? undefined : mine.reduce((a, b) => (a.uploadedAt >= b.uploadedAt ? a : b));
+  }
+
   router.get('/supply/:token', wrap(async (req, res) => {
     const r = await openRequest(req.params.token as string);
     if (!r) return res.status(404).json({ error: { code: 'LINK_NOT_AVAILABLE', message: 'This link has expired or was cancelled. Ask the sender for a new one.' } });
     const org = await repo.orgById(r.orgId);
     const rd = readiness(r.items, r.documents);
-    // What the supplier sees: the checklist and their own progress. Nothing about the company beyond its name.
+    // What the supplier sees: the checklist, their own progress, and — if a check ran on their
+    // latest upload for an item — what it found. Nothing about the company beyond its name.
     res.json({
       title: r.title,
       requestedBy: org?.name ?? 'the requesting company',
       expiresAt: r.expiresAt,
       items: r.items.map((i) => ({ id: i.id, title: i.title, description: i.description, required: i.required })),
-      readiness: { percent: rd.percent, items: rd.items.map((x) => ({ itemId: x.itemId, status: x.status, note: x.note })) },
+      readiness: {
+        percent: rd.percent,
+        items: rd.items.map((x) => ({ itemId: x.itemId, status: x.status, note: x.note, analysis: latestDocFor(r, x.itemId)?.analysis })),
+      },
     });
   }));
 
@@ -192,7 +219,8 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler, requireBus
     const r = await openRequest(req.params.token as string);
     if (!r) return res.status(404).json({ error: { code: 'LINK_NOT_AVAILABLE', message: 'This link has expired or was cancelled.' } });
     const itemId = String(req.body?.itemId ?? '');
-    if (!r.items.some((i) => i.id === itemId)) return res.status(400).json({ error: { code: 'INVALID_ITEM', message: 'That checklist item is not part of this request' } });
+    const item = r.items.find((i) => i.id === itemId);
+    if (!item) return res.status(400).json({ error: { code: 'INVALID_ITEM', message: 'That checklist item is not part of this request' } });
     const mimeType = String(req.body?.mimeType ?? '').toLowerCase();
     const problem = uploadProblem(mimeType, req.body?.imageBase64);
     if (problem) return res.status(problem.status).json({ error: { code: problem.code, message: problem.message } });
@@ -202,16 +230,29 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler, requireBus
       return res.status(400).json({ error: { code: 'INVALID_DATE', message: 'The expiry date must be YYYY-MM-DD' } });
     }
     const documentId = randomUUID();
-    const storagePath = typeof req.body?.imageBase64 === 'string' && req.body.imageBase64
-      ? await saveSupplierFile(r.id, documentId, req.body.imageBase64, mimeType)
+    const imageBase64 = typeof req.body?.imageBase64 === 'string' && req.body.imageBase64 ? req.body.imageBase64 : undefined;
+    const storagePath = imageBase64 ? await saveSupplierFile(r.id, documentId, imageBase64, mimeType) : null;
+    // Best-effort, same standard as everything else here: a failed or unconfigured check
+    // returns null rather than a guess, and never blocks the upload itself from succeeding.
+    const analysis = imageBase64
+      ? await analyzeTradeDocument({ documentId, itemTitle: item.title, itemNote: item.description || undefined, imageBase64, mimeType })
       : null;
-    const doc: ReceivedDocument & { storagePath?: string } = {
-      id: documentId, itemId, fileName, mimeType, ...(expiresOn ? { expiresOn } : {}), uploadedAt: isoNow(), ...(storagePath ? { storagePath } : {}),
+    const analysisProblem = analysisProblemFrom(analysis);
+    const doc: ReceivedDocument & { storagePath?: string; analysis?: AuditResult } = {
+      id: documentId, itemId, fileName, mimeType, ...(expiresOn ? { expiresOn } : {}), uploadedAt: isoNow(),
+      ...(storagePath ? { storagePath } : {}),
+      ...(analysisProblem ? { analysisProblem } : {}),
+      ...(analysis ? { analysis } : {}),
     };
     r.documents.push(doc);
     await repo.saveRequest(r);
     const rd = readiness(r.items, r.documents);
-    res.status(201).json({ document: { id: doc.id, itemId, fileName, mimeType, expiresOn, uploadedAt: doc.uploadedAt }, stored: !!storagePath, readiness: { percent: rd.percent, complete: rd.complete } });
+    res.status(201).json({
+      document: { id: doc.id, itemId, fileName, mimeType, expiresOn, uploadedAt: doc.uploadedAt },
+      stored: !!storagePath,
+      analysis,
+      readiness: { percent: rd.percent, complete: rd.complete },
+    });
   }));
 
   return router;

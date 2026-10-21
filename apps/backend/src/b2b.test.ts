@@ -13,6 +13,7 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { createApp } from './app.js';
 import { readiness, overallLabel, expiryProblem, type TemplateItem } from './b2b/checklist.js';
+import { analysisProblemFrom } from './b2b/routes.js';
 
 const server = createApp().listen(0);
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -69,6 +70,27 @@ test('Checklist rules — readiness, expiry and the overall label, without decid
 
   assert.equal(expiryProblem('2026-10-20', NOW), 'This document expires within 30 days.');
   assert.equal(expiryProblem('2028-01-01', NOW), undefined);
+
+  // The automated document check can also send an item to "needs review", the same as an
+  // expiring document — a current, unflagged document stays "received".
+  const flaggedDocs = [{ id: 'd4', itemId: 'trade', fileName: 't.pdf', mimeType: 'application/pdf', uploadedAt: '2026-10-01T00:00:00Z', analysisProblem: "Doesn't look like a trade licence" }];
+  const flagged = readiness([item('trade')], flaggedDocs, NOW);
+  assert.equal(flagged.items[0].status, 'needs_review');
+  assert.equal(flagged.items[0].note, "Doesn't look like a trade licence");
+});
+
+test('analysisProblemFrom — only a red flag or an overall "issues to fix" score sends an item back for review', () => {
+  const found = (overrides: Partial<{ status: 'excellent' | 'attention_needed' | 'issues_to_fix'; severity: 'pass' | 'info' | 'warn' | 'red_flag' }>) => ({
+    documentId: 'd', documentType: 'Commercial Invoice', score: 50,
+    status: overrides.status ?? 'attention_needed',
+    findings: overrides.severity ? [{ id: 'f', severity: overrides.severity, title: 'Missing buyer details', description: '...', confidence: 80 }] : [],
+    generatedAt: new Date().toISOString(),
+  });
+  assert.equal(analysisProblemFrom(null), undefined, 'no check ran — nothing to flag');
+  assert.equal(analysisProblemFrom(found({ status: 'excellent' })), undefined, 'a clean result does not force review');
+  assert.equal(analysisProblemFrom(found({ status: 'attention_needed', severity: 'warn' })), undefined, 'a minor note alone does not force review');
+  assert.equal(analysisProblemFrom(found({ status: 'issues_to_fix' })), 'The automated check found issues with this document.');
+  assert.equal(analysisProblemFrom(found({ status: 'attention_needed', severity: 'red_flag' })), 'Missing buyer details', 'a red flag forces review regardless of the overall score');
 });
 
 test('Send a request — the supplier opens a link, sees the checklist, and uploads without an account', async () => {
@@ -165,6 +187,7 @@ test('Supplier files — size is enforced, and "stored" says honestly whether th
   const small = await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId, fileName: 'l.pdf', mimeType: 'application/pdf', imageBase64: 'aGVsbG8=' });
   assert.equal(small.res.status, 201);
   assert.equal(small.body.stored, false, 'storage is off in tests, so the bytes are not claimed to be kept');
+  assert.equal(small.body.analysis, null, 'no AI configured (AI_MOCK=true) — an image was attached, but this must not crash or fake a result');
   const huge = 'A'.repeat(Math.ceil((10 * 1024 * 1024 * 4) / 3) + 16);
   const big = await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId, fileName: 'big.pdf', mimeType: 'application/pdf', imageBase64: huge });
   assert.equal(big.res.status, 413);

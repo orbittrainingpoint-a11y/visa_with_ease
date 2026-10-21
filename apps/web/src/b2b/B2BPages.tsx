@@ -10,7 +10,8 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { Building2, CheckCircle2, Clock, FileText, Ship, Upload } from 'lucide-react';
+import { Building2, CheckCircle2, Clock, FileText, ScanSearch, Ship, Upload } from 'lucide-react';
+import type { AuditResult } from '@visaiq/contracts';
 import { parseChecklistLines } from './checklistText';
 import { STARTER_TEMPLATES, starterTemplateText } from './starterTemplates';
 
@@ -86,6 +87,38 @@ function OverallStatusPill({ label }: { label: string }) {
   return <Pill bg={c.bg} text={c.text} dot={c.dot}>{label}</Pill>;
 }
 
+// ─── The automated document check, shown wherever a document's analysis is available ─────
+
+/**
+ * What the AI actually looked at and found, for one uploaded document. The same dot-and-row
+ * language the consumer app uses for its own document audit (.finding-row/.finding-dot) —
+ * this is the same idea applied to trade documents, not a different design.
+ */
+function AnalysisPanel({ analysis, decidesWho }: { analysis: AuditResult; decidesWho: string }) {
+  return (
+    <div style={{ marginTop: 10, borderTop: '1px solid #f1f5f9', paddingTop: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+        <ScanSearch size={15} color="#1a56db" />
+        <strong style={{ fontSize: 13, color: '#334155' }}>Automated check</strong>
+        <span style={{ marginLeft: 'auto', fontWeight: 800, fontSize: 13, color: '#0f172a' }}>{analysis.score}/100</span>
+      </div>
+      {analysis.findings.length === 0 && <p style={{ ...muted, fontSize: 13 }}>No issues found.</p>}
+      {analysis.findings.map((f) => (
+        <div className="finding-row" key={f.id}>
+          <span className={`finding-dot ${f.severity}`} />
+          <div>
+            <strong>{f.title}</strong>
+            <span>{f.description}</span>
+          </div>
+        </div>
+      ))}
+      <p style={{ color: '#94a3b8', fontSize: 11, marginTop: 8 }}>
+        An automated completeness check, not a customs or regulatory ruling — {decidesWho} decides whether to accept this document.
+      </p>
+    </div>
+  );
+}
+
 // ─── The brand lockup, shared by every business-product screen ───────────────
 
 function BrandMark({ to }: { to?: string }) {
@@ -105,7 +138,7 @@ interface SupplyView {
   requestedBy: string;
   expiresAt: string;
   items: Array<{ id: string; title: string; description: string; required: boolean }>;
-  readiness: { percent: number; items: Array<{ itemId: string; status: string; note?: string }> };
+  readiness: { percent: number; items: Array<{ itemId: string; status: string; note?: string; analysis?: AuditResult }> };
 }
 
 export function SupplyPage() {
@@ -188,8 +221,9 @@ export function SupplyPage() {
                     aria-label={`Upload ${item.title}`} />
                 </div>
               </div>
-              {busyItem === item.id && <p style={muted}>Uploading…</p>}
+              {busyItem === item.id && <p style={muted}>Uploading and checking…</p>}
               {notice[item.id] && <p style={muted}>{notice[item.id]}</p>}
+              {st?.analysis && <AnalysisPanel analysis={st.analysis} decidesWho={view.requestedBy} />}
             </section>
           );
         })}
@@ -210,7 +244,7 @@ interface RequestDetail {
   request: { id: string; title: string; supplierName: string; supplierEmail: string; expiresAt: string; revoked: boolean };
   readiness: { percent: number; complete: boolean; received: number; needsReview: number; missing: number; items: Array<{ itemId: string; title: string; required: boolean; status: string; note?: string }> };
   status: string;
-  documents: Array<{ id: string; itemId: string; fileName: string; expiresOn?: string; uploadedAt: string }>;
+  documents: Array<{ id: string; itemId: string; fileName: string; expiresOn?: string; uploadedAt: string; analysis?: AuditResult }>;
 }
 
 export function B2BDashboardPage() {
@@ -403,6 +437,24 @@ export function B2BDashboardPage() {
                 {!detail.request.revoked && (
                   <button className="primary-button" style={{ background: '#b91c1c', justifySelf: 'start' }} onClick={() => revoke(detail.request.id)}>Cancel this link</button>
                 )}
+              </section>
+            )}
+
+            {detail && detail.documents.length > 0 && (
+              <section className="settings-card">
+                <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><ScanSearch size={18} color="#1a56db" /> Documents received</h2>
+                {detail.documents.map((d) => {
+                  const itemTitle = detail.readiness.items.find((i) => i.itemId === d.itemId)?.title ?? d.fileName;
+                  return (
+                    <div key={d.id} style={{ borderBottom: '1px solid #f1f5f9', padding: '10px 0' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
+                        <span><strong style={{ color: '#0f172a' }}>{itemTitle}</strong> <span style={{ color: '#64748b', fontSize: 13 }}>· {d.fileName}</span></span>
+                        <span style={{ color: '#94a3b8', fontSize: 12 }}>{new Date(d.uploadedAt).toLocaleString()}</span>
+                      </div>
+                      {d.analysis && <AnalysisPanel analysis={d.analysis} decidesWho="you" />}
+                    </div>
+                  );
+                })}
               </section>
             )}
           </div>

@@ -18,6 +18,12 @@ export interface ReceivedDocument {
   /** Expiry date the supplier gave for the document, YYYY-MM-DD, if the document has one. */
   expiresOn?: string;
   uploadedAt: string;
+  /**
+   * Set when the automated document check (if one ran) found something worth a second
+   * look — e.g. the file doesn't look like the claimed document, or looks incomplete.
+   * Absent when no check ran, or the check found nothing to flag; never a guess.
+   */
+  analysisProblem?: string;
 }
 
 export type ItemStatus = 'missing' | 'received' | 'needs_review';
@@ -56,7 +62,8 @@ export function itemStatus(item: TemplateItem, docs: ReceivedDocument[], now: Da
   if (mine.length === 0) return { itemId: item.id, title: item.title, required: item.required, status: 'missing' };
   // The newest document for an item is the one that counts.
   const latest = mine.reduce((a, b) => (a.uploadedAt >= b.uploadedAt ? a : b));
-  const note = expiryProblem(latest.expiresOn, now);
+  const notes = [expiryProblem(latest.expiresOn, now), latest.analysisProblem].filter((n): n is string => Boolean(n));
+  const note = notes.length > 0 ? notes.join(' ') : undefined;
   return {
     itemId: item.id,
     title: item.title,

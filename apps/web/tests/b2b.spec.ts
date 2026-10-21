@@ -81,6 +81,59 @@ test('the Import / Export Documents starter fills the checklist form, and the su
   await expect(licence.getByText('(optional)')).toBeVisible();
 });
 
+test('the automated document check, when one runs, shows its findings on the supplier page', async ({ page, request }) => {
+  const session = await businessAccount(request);
+  const auth = { Authorization: `Bearer ${session.token}` };
+  const tpl = await (await request.post(`${API}/b2b/templates`, { headers: auth, data: { name: 'Checked Onboarding', items: [
+    { title: 'Commercial Invoice', description: 'States the goods, quantity, price and terms of sale.', required: true },
+  ] } })).json();
+  const sent = await (await request.post(`${API}/b2b/requests`, { headers: auth, data: { templateId: tpl.template.id, supplierName: 'Acme Trading', supplierEmail: 'ops@acme.example.com' } })).json();
+
+  // The real backend runs with AI_MOCK=true in tests (no live Gemini call), so a real
+  // upload here always gets analysis: null — that path is tested on the backend
+  // (b2b.test.ts). What this test owns is the frontend: given a check DID run and found
+  // something, does the page actually render it? The page reads analysis from the GET
+  // (it reloads after every upload), so that's the call this fulfills; the POST response
+  // itself only needs to be valid enough for the upload to report success.
+  const itemId = tpl.template.items[0].id as string;
+  const analysis = {
+    documentId: 'doc-1',
+    documentType: 'Commercial Invoice',
+    score: 35,
+    status: 'issues_to_fix',
+    findings: [
+      { id: 'missing-buyer', severity: 'red_flag', title: 'No buyer details visible', description: 'The document does not show a buyer name or address.', confidence: 90 },
+      { id: 'date-present', severity: 'pass', title: 'Invoice date is present', description: 'A clear invoice date was found.', confidence: 95 },
+    ],
+    generatedAt: new Date().toISOString(),
+  };
+  await page.route('**/b2b/supply/*/documents', (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ document: { id: 'doc-1', itemId, fileName: 'invoice.pdf', uploadedAt: new Date().toISOString() }, stored: false, analysis, readiness: { percent: 100, complete: true } }),
+  }));
+  await page.route(`**/b2b/supply/${sent.token}`, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      title: 'Checked Onboarding',
+      requestedBy: 'Gulf Supplies LLC',
+      expiresAt: sent.expiresAt,
+      items: [{ id: itemId, title: 'Commercial Invoice', description: 'States the goods, quantity, price and terms of sale.', required: true }],
+      readiness: { percent: 100, items: [{ itemId, status: 'needs_review', note: 'No buyer details visible', analysis }] },
+    }),
+  }));
+
+  await page.goto(sent.link);
+  await page.getByLabel('Upload Commercial Invoice').setInputFiles({ name: 'invoice.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
+
+  await expect(page.getByText('Automated check')).toBeVisible();
+  await expect(page.getByText('35/100')).toBeVisible();
+  await expect(page.locator('.finding-row', { hasText: 'No buyer details visible' })).toBeVisible();
+  await expect(page.locator('.finding-row', { hasText: 'Invoice date is present' })).toBeVisible();
+  await expect(page.getByText(/not a customs or regulatory ruling/)).toBeVisible();
+});
+
 test('a bad link shows a clear message and no upload is possible', async ({ page }) => {
   await page.goto('/supply/not-a-real-link');
   await expect(page.getByRole('heading', { name: 'This link is not available' })).toBeVisible();

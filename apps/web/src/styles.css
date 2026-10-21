@@ -1670,14 +1670,28 @@ main {
   .auth-panel {
     border-right: 0;
     padding: 28px;
+    min-height: 100dvh;
   }
 
+  /* The marketing panel doubles page height on a phone, forcing a scroll to reach the
+     form. It earns its place on a wide screen, next to the form; on a phone it just
+     delays sign-in, so it's dropped rather than stacked below. */
   .auth-side {
-    padding: 28px;
+    display: none;
   }
 
-  .auth-side h2 {
-    font-size: 34px;
+  /* Smaller heading and tighter gaps so a longer form (e.g. registration's five
+     fields) still fits one phone screen without scrolling. */
+  .auth-panel {
+    gap: 10px;
+  }
+
+  .auth-panel h1 {
+    font-size: 28px;
+  }
+
+  .auth-form {
+    gap: 10px;
   }
 
   .app-shell {

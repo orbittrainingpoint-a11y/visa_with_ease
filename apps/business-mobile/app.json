@@ -5,7 +5,8 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "scheme": "visaiqbusiness",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
+    "primaryColor": "#0b1f4b",
     "platforms": ["android"],
     "icon": "./assets/app-icon-1024.png",
     "android": {

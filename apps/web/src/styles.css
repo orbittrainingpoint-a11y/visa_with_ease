@@ -1871,6 +1871,18 @@ main {
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  /* The brand wordmark, the "for business" tag and the sign-out button all
+     compete for one row on a phone; dropping the tag (the topbar already
+     says "For Business" via the brand itself once inside the app) is enough
+     to keep everything on one line without wrapping or truncating. */
+  .b2b-topbar-tag {
+    display: none;
+  }
 }
 
 .b2b-field {

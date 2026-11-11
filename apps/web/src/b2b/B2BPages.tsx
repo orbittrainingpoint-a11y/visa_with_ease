@@ -10,7 +10,7 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { Building2, CheckCircle2, Clock, FileText, ScanSearch, Ship, Upload } from 'lucide-react';
+import { AlertTriangle, Building2, CheckCircle2, Clock, FileText, ScanSearch, Ship, Upload } from 'lucide-react';
 import type { AuditResult } from '@visaiq/contracts';
 import { parseChecklistLines } from './checklistText';
 import { STARTER_TEMPLATES, starterTemplateText } from './starterTemplates';
@@ -85,6 +85,17 @@ const OVERALL_STATUS_COLORS: Record<string, { bg: string; text: string; dot: str
 function OverallStatusPill({ label }: { label: string }) {
   const c = OVERALL_STATUS_COLORS[label] ?? OVERALL_STATUS_COLORS['Missing items'];
   return <Pill bg={c.bg} text={c.text} dot={c.dot}>{label}</Pill>;
+}
+
+/** Same .metric tile the consumer dashboard's hero row uses — icon, label, number. */
+function Metric({ icon: Icon, label, value, tone }: { icon: typeof Upload; label: string; value: string; tone?: 'warn' }) {
+  return (
+    <article className={`metric ${tone ?? ''}`}>
+      <Icon size={19} />
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </article>
+  );
 }
 
 // ─── The automated document check, shown wherever a document's analysis is available ─────
@@ -317,6 +328,20 @@ export function B2BDashboardPage() {
 
   if (org === undefined) return <main style={centerPage}><p style={muted}>Loading…</p></main>;
 
+  const activeRequests = requests.filter((r) => !r.revoked);
+  const counts = {
+    complete: activeRequests.filter((r) => r.status === 'Complete').length,
+    needsReview: activeRequests.filter((r) => r.status === 'Needs review').length,
+    missing: activeRequests.filter((r) => r.status === 'Missing items').length,
+  };
+  const avgPercent = activeRequests.length === 0 ? 0 : Math.round(activeRequests.reduce((sum, r) => sum + r.percent, 0) / activeRequests.length);
+  const attentionNeeded = counts.needsReview + counts.missing;
+  const headline = activeRequests.length === 0
+    ? 'Send your first request'
+    : attentionNeeded === 0
+      ? 'Every active request is complete'
+      : `${attentionNeeded} request${attentionNeeded === 1 ? '' : 's'} need${attentionNeeded === 1 ? 's' : ''} attention`;
+
   return (
     <BusinessFrame>
       <section className="page">
@@ -340,124 +365,152 @@ export function B2BDashboardPage() {
         )}
 
         {org && (
-          <div style={{ display: 'grid', gap: 20, maxWidth: 760 }}>
-            <section className="settings-card">
-              <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><FileText size={18} color="#1a56db" /> Checklists</h2>
-
-              <div className="b2b-field">
-                <label>Start from a template</label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {STARTER_TEMPLATES.map((s) => (
-                    <button key={s.id} type="button" className="secondary-button" onClick={() => useStarter(s.id)} title={s.summary}>
-                      <Ship size={15} /> {s.name}
-                    </button>
-                  ))}
+          <>
+            <div className="hero-grid">
+              <article className="readiness-hero" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 20 }}>
+                <div style={{ position: 'relative', minWidth: 220 }}>
+                  <span className="eyebrow" style={{ color: '#93c5fd' }}>Business · {org.name}</span>
+                  <h2 style={{ color: '#fff', fontSize: 28, margin: '8px 0 4px' }}>{headline}</h2>
+                  <p style={{ color: 'rgba(255,255,255,0.75)', margin: 0, fontSize: 14 }}>
+                    {activeRequests.length} active supplier {activeRequests.length === 1 ? 'request' : 'requests'}
+                  </p>
                 </div>
-                {starterSummary && <p style={{ ...muted, fontSize: 12 }}>{starterSummary}</p>}
+                <div style={{ position: 'relative', textAlign: 'right' }}>
+                  <strong style={{ fontSize: 44, color: '#fff', display: 'block', lineHeight: 1 }}>{avgPercent}%</strong>
+                  <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 700 }}>average readiness</span>
+                </div>
+              </article>
+              <div className="metric-stack">
+                <Metric icon={CheckCircle2} label="Complete" value={String(counts.complete)} />
+                <Metric icon={AlertTriangle} label="Needs review" value={String(counts.needsReview)} tone={counts.needsReview > 0 ? 'warn' : undefined} />
+                <Metric icon={FileText} label="Missing items" value={String(counts.missing)} />
+                <Metric icon={Clock} label="Checklists saved" value={String(templates.length)} />
               </div>
+            </div>
 
-              <div className="b2b-field">
-                <label htmlFor="tpl">Checklist name</label>
-                <input id="tpl" value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="New supplier onboarding" />
-              </div>
-              <div className="b2b-field">
-                <label htmlFor="items">One document per line — add “— ” and a note the supplier will see, and/or “(optional)” to make one optional</label>
-                <textarea id="items" style={{ minHeight: 110 }} value={tplItems} onChange={(e) => setTplItems(e.target.value)} placeholder={'Trade licence\nInsurance certificate — covers loss or damage in transit (optional)'} />
-              </div>
-              <button className="primary-button" disabled={!tplName.trim() || !tplItems.trim()} onClick={createTemplate} style={{ justifySelf: 'start' }}>Save checklist</button>
-              {templates.length > 0 && (
-                <div style={{ display: 'grid', gap: 6, marginTop: 2 }}>
-                  {templates.map((t) => (
-                    <p key={t.id} style={{ ...muted, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <CheckCircle2 size={14} color="#94a3b8" /> {t.name} — {t.items.length} items
+            <div className="section-grid">
+              <div style={{ display: 'grid', gap: 20, alignContent: 'start' }}>
+                <section className="settings-card">
+                  <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><FileText size={18} color="#1a56db" /> Checklists</h2>
+
+                  <div className="b2b-field">
+                    <label>Start from a template</label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {STARTER_TEMPLATES.map((s) => (
+                        <button key={s.id} type="button" className="secondary-button" onClick={() => useStarter(s.id)} title={s.summary}>
+                          <Ship size={15} /> {s.name}
+                        </button>
+                      ))}
+                    </div>
+                    {starterSummary && <p style={{ ...muted, fontSize: 12 }}>{starterSummary}</p>}
+                  </div>
+
+                  <div className="b2b-field">
+                    <label htmlFor="tpl">Checklist name</label>
+                    <input id="tpl" value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="New supplier onboarding" />
+                  </div>
+                  <div className="b2b-field">
+                    <label htmlFor="items">One document per line — add “— ” and a note the supplier will see, and/or “(optional)” to make one optional</label>
+                    <textarea id="items" style={{ minHeight: 110 }} value={tplItems} onChange={(e) => setTplItems(e.target.value)} placeholder={'Trade licence\nInsurance certificate — covers loss or damage in transit (optional)'} />
+                  </div>
+                  <button className="primary-button" disabled={!tplName.trim() || !tplItems.trim()} onClick={createTemplate} style={{ justifySelf: 'start' }}>Save checklist</button>
+                  {templates.length > 0 && (
+                    <div style={{ display: 'grid', gap: 6, marginTop: 2 }}>
+                      {templates.map((t) => (
+                        <p key={t.id} style={{ ...muted, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <CheckCircle2 size={14} color="#94a3b8" /> {t.name} — {t.items.length} items
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="settings-card">
+                  <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><Upload size={18} color="#1a56db" /> Send a request</h2>
+                  <div className="b2b-field">
+                    <label htmlFor="sup-name">Supplier name</label>
+                    <input id="sup-name" value={supplier.name} onChange={(e) => setSupplier({ ...supplier, name: e.target.value })} />
+                  </div>
+                  <div className="b2b-field">
+                    <label htmlFor="sup-email">Supplier email</label>
+                    <input id="sup-email" value={supplier.email} onChange={(e) => setSupplier({ ...supplier, email: e.target.value })} />
+                  </div>
+                  <div className="b2b-field">
+                    <label htmlFor="sup-tpl">Checklist</label>
+                    <select id="sup-tpl" value={supplier.templateId} onChange={(e) => setSupplier({ ...supplier, templateId: e.target.value })}>
+                      <option value="">Choose a checklist</option>
+                      {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                  </div>
+                  <button className="primary-button" disabled={!supplier.name || !supplier.email || !supplier.templateId} onClick={sendRequest} style={{ justifySelf: 'start' }}>Create link</button>
+                  {sentLink && (
+                    <p className="form-success" style={{ wordBreak: 'break-all' }}>
+                      {sentLink.emailed
+                        ? <>Emailed to {sentLink.supplierEmail}. You can also copy the link (shown once): <strong>{sentLink.url}</strong></>
+                        : <>Email delivery isn't configured — copy this link and send it yourself (shown once): <strong>{sentLink.url}</strong></>}
                     </p>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section className="settings-card">
-              <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><Upload size={18} color="#1a56db" /> Send a request</h2>
-              <div className="b2b-field">
-                <label htmlFor="sup-name">Supplier name</label>
-                <input id="sup-name" value={supplier.name} onChange={(e) => setSupplier({ ...supplier, name: e.target.value })} />
+                  )}
+                </section>
               </div>
-              <div className="b2b-field">
-                <label htmlFor="sup-email">Supplier email</label>
-                <input id="sup-email" value={supplier.email} onChange={(e) => setSupplier({ ...supplier, email: e.target.value })} />
-              </div>
-              <div className="b2b-field">
-                <label htmlFor="sup-tpl">Checklist</label>
-                <select id="sup-tpl" value={supplier.templateId} onChange={(e) => setSupplier({ ...supplier, templateId: e.target.value })}>
-                  <option value="">Choose a checklist</option>
-                  {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
-              </div>
-              <button className="primary-button" disabled={!supplier.name || !supplier.email || !supplier.templateId} onClick={sendRequest} style={{ justifySelf: 'start' }}>Create link</button>
-              {sentLink && (
-                <p className="form-success" style={{ wordBreak: 'break-all' }}>
-                  {sentLink.emailed
-                    ? <>Emailed to {sentLink.supplierEmail}. You can also copy the link (shown once): <strong>{sentLink.url}</strong></>
-                    : <>Email delivery isn't configured — copy this link and send it yourself (shown once): <strong>{sentLink.url}</strong></>}
-                </p>
-              )}
-            </section>
 
-            <section className="settings-card">
-              <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><Clock size={18} color="#1a56db" /> Requests</h2>
-              {requests.length === 0 && <p style={muted}>No requests yet.</p>}
-              {requests.length > 0 && (
-                <div style={{ display: 'grid', gap: 8 }}>
-                  {requests.map((r) => (
-                    <button key={r.id} className="b2b-request-row" onClick={() => open(r.id)}>
-                      <span><strong style={{ color: '#0f172a' }}>{r.supplierName}</strong> <span style={{ color: '#64748b' }}>· {r.title}</span></span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ fontWeight: 800, color: '#0f172a' }}>{r.percent}%</span>
-                        {r.revoked ? <span style={{ color: '#94a3b8', fontSize: 12, fontWeight: 700 }}>Cancelled</span> : <OverallStatusPill label={r.status} />}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {detail && (
-              <section className="settings-card" aria-label="Readiness">
-                <h2 style={{ fontSize: 15, margin: '0 0 2px' }}>{detail.request.supplierName}: {detail.readiness.percent}% complete</h2>
-                <p style={muted}>{detail.readiness.received} received · {detail.readiness.needsReview} need review · {detail.readiness.missing} missing</p>
-                <div>
-                  {detail.readiness.items.map((i) => (
-                    <div key={i.itemId} className="b2b-item-row">
-                      <span>{i.title}{i.required ? '' : ' (optional)'}{i.note ? <span style={{ color: '#92400e' }}> — {i.note}</span> : ''}</span>
-                      <ItemStatusPill status={i.status} />
+              <div style={{ display: 'grid', gap: 20, alignContent: 'start' }}>
+                <section className="settings-card">
+                  <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><Clock size={18} color="#1a56db" /> Requests</h2>
+                  {requests.length === 0 && <p style={muted}>No requests yet.</p>}
+                  {requests.length > 0 && (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {requests.map((r) => (
+                        <button key={r.id} className="b2b-request-row" onClick={() => open(r.id)}>
+                          <span><strong style={{ color: '#0f172a' }}>{r.supplierName}</strong> <span style={{ color: '#64748b' }}>· {r.title}</span></span>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <span style={{ fontWeight: 800, color: '#0f172a' }}>{r.percent}%</span>
+                            {r.revoked ? <span style={{ color: '#94a3b8', fontSize: 12, fontWeight: 700 }}>Cancelled</span> : <OverallStatusPill label={r.status} />}
+                          </span>
+                        </button>
+                      ))}
                     </div>
-                  ))}
-                </div>
-                <p style={{ ...muted, fontSize: 13 }}>The decision to accept or reject this supplier is yours. Visa With Ease does not approve or certify suppliers.</p>
-                {!detail.request.revoked && (
-                  <button className="primary-button" style={{ background: '#b91c1c', justifySelf: 'start' }} onClick={() => revoke(detail.request.id)}>Cancel this link</button>
+                  )}
+                </section>
+
+                {detail && (
+                  <section className="settings-card" aria-label="Readiness">
+                    <h2 style={{ fontSize: 15, margin: '0 0 2px' }}>{detail.request.supplierName}: {detail.readiness.percent}% complete</h2>
+                    <p style={muted}>{detail.readiness.received} received · {detail.readiness.needsReview} need review · {detail.readiness.missing} missing</p>
+                    <div>
+                      {detail.readiness.items.map((i) => (
+                        <div key={i.itemId} className="b2b-item-row">
+                          <span>{i.title}{i.required ? '' : ' (optional)'}{i.note ? <span style={{ color: '#92400e' }}> — {i.note}</span> : ''}</span>
+                          <ItemStatusPill status={i.status} />
+                        </div>
+                      ))}
+                    </div>
+                    <p style={{ ...muted, fontSize: 13 }}>The decision to accept or reject this supplier is yours. Visa With Ease does not approve or certify suppliers.</p>
+                    {!detail.request.revoked && (
+                      <button className="primary-button" style={{ background: '#b91c1c', justifySelf: 'start' }} onClick={() => revoke(detail.request.id)}>Cancel this link</button>
+                    )}
+                  </section>
                 )}
-              </section>
-            )}
 
-            {detail && detail.documents.length > 0 && (
-              <section className="settings-card">
-                <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><ScanSearch size={18} color="#1a56db" /> Documents received</h2>
-                {detail.documents.map((d) => {
-                  const itemTitle = detail.readiness.items.find((i) => i.itemId === d.itemId)?.title ?? d.fileName;
-                  return (
-                    <div key={d.id} style={{ borderBottom: '1px solid #f1f5f9', padding: '10px 0' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
-                        <span><strong style={{ color: '#0f172a' }}>{itemTitle}</strong> <span style={{ color: '#64748b', fontSize: 13 }}>· {d.fileName}</span></span>
-                        <span style={{ color: '#94a3b8', fontSize: 12 }}>{new Date(d.uploadedAt).toLocaleString()}</span>
-                      </div>
-                      {d.analysis && <AnalysisPanel analysis={d.analysis} decidesWho="you" />}
-                    </div>
-                  );
-                })}
-              </section>
-            )}
-          </div>
+                {detail && detail.documents.length > 0 && (
+                  <section className="settings-card">
+                    <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><ScanSearch size={18} color="#1a56db" /> Documents received</h2>
+                    {detail.documents.map((d) => {
+                      const itemTitle = detail.readiness.items.find((i) => i.itemId === d.itemId)?.title ?? d.fileName;
+                      return (
+                        <div key={d.id} style={{ borderBottom: '1px solid #f1f5f9', padding: '10px 0' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
+                            <span><strong style={{ color: '#0f172a' }}>{itemTitle}</strong> <span style={{ color: '#64748b', fontSize: 13 }}>· {d.fileName}</span></span>
+                            <span style={{ color: '#94a3b8', fontSize: 12 }}>{new Date(d.uploadedAt).toLocaleString()}</span>
+                          </div>
+                          {d.analysis && <AnalysisPanel analysis={d.analysis} decidesWho="you" />}
+                        </div>
+                      );
+                    })}
+                  </section>
+                )}
+              </div>
+            </div>
+          </>
         )}
       </section>
     </BusinessFrame>

@@ -26,7 +26,7 @@ const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const unique = (tag: string) => `${tag}.${Date.now()}.${Math.floor(Math.random() * 1e6)}`;
 
 async function newClient(request: APIRequestContext, tag: string) {
-  const r = await request.post(`${API}/auth/register`, { data: { name: `Client ${tag}`, email: `${unique(tag)}@example.com`, password: 'ClientOnly#2026x' } });
+  const r = await request.post(`${API}/auth/register`, { data: { name: `Client ${tag}`, email: `${unique(tag)}@example.com`, password: 'ClientOnly#2026x', dateOfBirth: '1990-05-14' } });
   expect(r.status()).toBe(201);
   return r.json() as Promise<{ token: string; user: { email: string; uid: string } }>;
 }

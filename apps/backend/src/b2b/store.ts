@@ -4,6 +4,7 @@
 // either way, so the routes never know which one they are using.
 
 import { getStorage } from 'firebase-admin/storage';
+import { FieldValue } from 'firebase-admin/firestore';
 import { getDb } from '../services/firestore.js';
 import type { TemplateItem, ReceivedDocument } from './checklist.js';
 
@@ -32,6 +33,16 @@ export interface B2BRepo {
   templateById(id: string): Promise<Template | null>;
   templatesForOrg(orgId: string): Promise<Template[]>;
   saveRequest(r: BusinessRequest): Promise<void>;
+  /**
+   * Atomically adds one document to a request's documents array. Not the same as
+   * `saveRequest(r)` after `r.documents.push(doc)`: that reads the whole request, mutates
+   * the copy, and writes it back — if a second upload for the same request completes in
+   * between (very possible: there's often an AI analysis call, which can take several
+   * seconds, between the read and the write), whichever save lands last silently discards
+   * the other upload's document. This method never reads-then-writes the whole object, so
+   * two concurrent uploads can never race each other.
+   */
+  appendDocument(requestId: string, doc: ReceivedDocument): Promise<void>;
   requestById(id: string): Promise<BusinessRequest | null>;
   requestByTokenHash(hash: string): Promise<BusinessRequest | null>;
   requestsForOrg(orgId: string): Promise<BusinessRequest[]>;
@@ -52,6 +63,15 @@ export function createMemoryRepo(): B2BRepo {
     async templateById(id) { return templates.get(id) ?? null; },
     async templatesForOrg(orgId) { return [...templates.values()].filter((t) => t.orgId === orgId); },
     async saveRequest(r) { requests.set(r.id, structuredClone(r)); },
+    // Mutates the Map's own stored object directly and synchronously — no `await` between
+    // reading it and changing it, so nothing else can interleave (Node is single-threaded;
+    // the race this guards against is strictly an async-gap problem). Never exposes this
+    // live reference to a caller — every read method below still returns a clone.
+    async appendDocument(requestId, doc) {
+      const r = requests.get(requestId);
+      if (!r) throw new Error('Request not found');
+      r.documents.push(structuredClone(doc));
+    },
     async requestById(id) { const r = requests.get(id); return r ? structuredClone(r) : null; },
     async requestByTokenHash(hash) { const r = [...requests.values()].find((x) => x.tokenHash === hash); return r ? structuredClone(r) : null; },
     async requestsForOrg(orgId) { return [...requests.values()].filter((r) => r.orgId === orgId).map((r) => structuredClone(r)); },
@@ -78,6 +98,11 @@ export function createFirestoreRepo(): B2BRepo {
     async templateById(id) { const d = await col.templates.doc(id).get(); return d.exists ? (d.data() as Template) : null; },
     async templatesForOrg(orgId) { const snap = await col.templates.where('orgId', '==', orgId).get(); return snap.docs.map((d) => d.data() as Template); },
     async saveRequest(r) { await col.requests.doc(r.id).set(r); },
+    // Firestore's own atomic array union — the server applies this directly to whatever the
+    // document currently holds, so two concurrent calls for the same request both land
+    // (arrayUnion still works correctly even though we never add the literal-same object
+    // twice: each uploaded document gets its own randomUUID id, so there's nothing to dedupe).
+    async appendDocument(requestId, doc) { await col.requests.doc(requestId).update({ documents: FieldValue.arrayUnion(doc) }); },
     async requestById(id) { const d = await col.requests.doc(id).get(); return d.exists ? (d.data() as BusinessRequest) : null; },
     async requestByTokenHash(hash) { const snap = await col.requests.where('tokenHash', '==', hash).limit(1).get(); return snap.empty ? null : (snap.docs[0].data() as BusinessRequest); },
     async requestsForOrg(orgId) { const snap = await col.requests.where('orgId', '==', orgId).get(); return snap.docs.map((d) => d.data() as BusinessRequest); },

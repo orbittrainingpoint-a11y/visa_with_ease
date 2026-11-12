@@ -89,6 +89,7 @@ export function withEmailFooter(to: string, html: string): string {
   return body + footer;
 }
 
-function escapeHtml(s: string): string {
+/** Escapes text for safe interpolation into an HTML email body — anything user-controlled must go through this. */
+export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 }

@@ -2299,7 +2299,7 @@ export function createApp(services: Services = createServices(), options: AppOpt
   });
 
   // Business document requests (new product, prototype): see ./b2b/routes.ts
-  app.use('/b2b', b2bRouter(b2bRepo, requireAuth, requireRole('business_owner', 'business_member')));
+  app.use('/b2b', b2bRouter(b2bRepo, requireAuth, requireRole('business_owner', 'business_member'), auditLimiter, sensitiveLimiter));
 
   app.use((_req, _res, next) => {
     next(notFound('Not found'));

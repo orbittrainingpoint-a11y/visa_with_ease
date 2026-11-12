@@ -9,7 +9,7 @@ import type { AuditResult } from '@visaiq/contracts';
 import { readiness, overallLabel, type ReceivedDocument, type TemplateItem } from './checklist.js';
 import { saveSupplierFile, type B2BRepo, type BusinessRequest, type Organisation, type Template } from './store.js';
 import { analyzeTradeDocument } from './tradeDocumentVision.js';
-import { uploadProblem } from '../services/compliance.js';
+import { escapeHtml, uploadProblem } from '../services/compliance.js';
 import { isEmailConfigured, sendEmail } from '../services/email.js';
 
 /**
@@ -27,12 +27,18 @@ export function analysisProblemFrom(result: AuditResult | null): string | undefi
   return undefined;
 }
 
-function supplierLinkEmailHtml(companyName: string, title: string, url: string, expiresAt: string): string {
+// companyName and title are both set by the requesting company (org name, checklist/template
+// name) with no further restriction on their content — without escaping, a company could put
+// HTML in either and have it rendered inside an email sent to a third party (the supplier) from
+// Visa With Ease's own sending address, which is a real phishing vector, not just a display bug.
+export function supplierLinkEmailHtml(companyName: string, title: string, url: string, expiresAt: string): string {
+  const safeCompany = escapeHtml(companyName);
+  const safeTitle = escapeHtml(title);
   const until = new Date(expiresAt).toLocaleDateString();
   return `
     <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
-      <h2 style="color:#0B1F4B">${companyName} has requested some documents</h2>
-      <p style="color:#334155">${companyName} is asking you to supply documents for “${title}”. No account is needed — the link below is all that's required.</p>
+      <h2 style="color:#0B1F4B">${safeCompany} has requested some documents</h2>
+      <p style="color:#334155">${safeCompany} is asking you to supply documents for “${safeTitle}”. No account is needed — the link below is all that's required.</p>
       <a href="${url}" style="display:inline-block;background:#1A56DB;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;margin:16px 0">Review and upload</a>
       <p style="color:#94A3B8;font-size:12px;margin-top:24px">This link is valid until ${until}. If you weren't expecting this, you can ignore this email — nothing is shared until you open the link.</p>
     </div>
@@ -64,7 +70,20 @@ function validItems(input: unknown): TemplateItem[] | null {
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: (e?: unknown) => void) => { fn(req, res).catch(next); };
 
-export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler, requireBusiness: RequestHandler): express.Router {
+export function b2bRouter(
+  repo: B2BRepo,
+  requireAuth: RequestHandler,
+  requireBusiness: RequestHandler,
+  // Neither supplier-facing route needs an account — the token is the only gate — so without
+  // its own rate limit, a link (leaked, guessed from an astronomically large space, or just a
+  // scripted supplier) could poll GET without bound, or hammer the upload route, which can
+  // trigger a real, billed Gemini vision call per request (the same risk the consumer app's
+  // own /audit route already guards against with auditLimiter — this was the one place that
+  // pattern hadn't been applied). Both default to a no-op so existing callers (and every test
+  // that doesn't care about rate limiting) keep working unchanged.
+  documentLimiter: RequestHandler = (_req, _res, next) => next(),
+  supplyLimiter: RequestHandler = (_req, _res, next) => next(),
+): express.Router {
   // Every company endpoint needs a signed-in business account. Supplier endpoints need only the link.
   const company: RequestHandler[] = [requireAuth, requireBusiness];
   const router = express.Router();
@@ -192,7 +211,7 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler, requireBus
     return mine.length === 0 ? undefined : mine.reduce((a, b) => (a.uploadedAt >= b.uploadedAt ? a : b));
   }
 
-  router.get('/supply/:token', wrap(async (req, res) => {
+  router.get('/supply/:token', supplyLimiter, wrap(async (req, res) => {
     const r = await openRequest(req.params.token as string);
     if (!r) return res.status(404).json({ error: { code: 'LINK_NOT_AVAILABLE', message: 'This link has expired or was cancelled. Ask the sender for a new one.' } });
     const org = await repo.orgById(r.orgId);
@@ -215,7 +234,7 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler, requireBus
    * Records one document against one checklist item. The file is checked (type and size) and kept in storage when
    * storage is enabled; `stored` says whether the bytes were kept, so nothing claims more than happened.
    */
-  router.post('/supply/:token/documents', wrap(async (req, res) => {
+  router.post('/supply/:token/documents', documentLimiter, wrap(async (req, res) => {
     const r = await openRequest(req.params.token as string);
     if (!r) return res.status(404).json({ error: { code: 'LINK_NOT_AVAILABLE', message: 'This link has expired or was cancelled.' } });
     const itemId = String(req.body?.itemId ?? '');
@@ -244,8 +263,10 @@ export function b2bRouter(repo: B2BRepo, requireAuth: RequestHandler, requireBus
       ...(analysisProblem ? { analysisProblem } : {}),
       ...(analysis ? { analysis } : {}),
     };
-    r.documents.push(doc);
-    await repo.saveRequest(r);
+    // Atomic append — never a read-modify-write of the whole request, so a second upload
+    // landing while this one was still being analyzed can't silently overwrite it.
+    await repo.appendDocument(r.id, doc);
+    r.documents.push(doc); // local copy only, so this response's own readiness reflects it
     const rd = readiness(r.items, r.documents);
     res.status(201).json({
       document: { id: doc.id, itemId, fileName, mimeType, expiresOn, uploadedAt: doc.uploadedAt },

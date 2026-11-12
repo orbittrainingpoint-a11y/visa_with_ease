@@ -13,7 +13,7 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { createApp } from './app.js';
 import { readiness, overallLabel, expiryProblem, type TemplateItem } from './b2b/checklist.js';
-import { analysisProblemFrom } from './b2b/routes.js';
+import { analysisProblemFrom, supplierLinkEmailHtml } from './b2b/routes.js';
 
 const server = createApp().listen(0);
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -91,6 +91,19 @@ test('analysisProblemFrom — only a red flag or an overall "issues to fix" scor
   assert.equal(analysisProblemFrom(found({ status: 'attention_needed', severity: 'warn' })), undefined, 'a minor note alone does not force review');
   assert.equal(analysisProblemFrom(found({ status: 'issues_to_fix' })), 'The automated check found issues with this document.');
   assert.equal(analysisProblemFrom(found({ status: 'attention_needed', severity: 'red_flag' })), 'Missing buyer details', 'a red flag forces review regardless of the overall score');
+});
+
+test('supplierLinkEmailHtml — a company name or checklist title cannot inject HTML into the supplier\'s email', () => {
+  const html = supplierLinkEmailHtml(
+    '<img src=x onerror=alert(1)>Acme',
+    '</p><a href="https://evil.example.com">Click to verify payment</a><p>',
+    'https://business.visawithease.com/supply/real-token',
+    new Date(Date.now() + 86400000).toISOString(),
+  );
+  assert.ok(!html.includes('<img src=x onerror=alert(1)>'), 'the company name is not rendered as live HTML');
+  assert.ok(!html.includes('<a href="https://evil.example.com">'), 'the title cannot inject its own link');
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;Acme'), 'it still shows what the company actually named itself — escaped, not stripped');
+  assert.ok(html.includes('https://business.visawithease.com/supply/real-token'), 'the real, server-generated link is untouched');
 });
 
 test('Send a request — the supplier opens a link, sees the checklist, and uploads without an account', async () => {
@@ -192,6 +205,54 @@ test('Supplier files — size is enforced, and "stored" says honestly whether th
   const big = await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId, fileName: 'big.pdf', mimeType: 'application/pdf', imageBase64: huge });
   assert.equal(big.res.status, 413);
   assert.equal(big.body.error.code, 'FILE_TOO_LARGE');
+});
+
+test('Supplier upload is rate limited (regression: no limiter at all on the one unauthenticated route that can trigger a real, billed AI call)', async () => {
+  const buyer = await company('ratelimit');
+  await call('POST', '/b2b/organisation', { name: 'Rate Co' }, buyer);
+  const tpl = await call('POST', '/b2b/templates', { name: 'T', items: [{ title: 'Licence' }] }, buyer);
+  const sent = await call('POST', '/b2b/requests', { templateId: tpl.body.template.id, supplierName: 'S', supplierEmail: 's@example.com' }, buyer);
+  const link = await call('GET', sent.body.api);
+  const itemId = link.body.items[0].id;
+  process.env.RATE_LIMIT_DISABLED = 'false';
+  try {
+    let sawRateLimited = false;
+    for (let i = 0; i < 45; i += 1) {
+      const r = await call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId, fileName: `f${i}.pdf`, mimeType: 'application/pdf', imageBase64: 'aGVsbG8=' });
+      if (r.res.status === 429) { sawRateLimited = true; break; }
+    }
+    assert.ok(sawRateLimited, 'expected a 429 well within 45 requests given the limiter caps at 40 per window');
+  } finally {
+    process.env.RATE_LIMIT_DISABLED = 'true';
+  }
+});
+
+test('Concurrent uploads to the same request never lose one another (regression: read-modify-write on the whole request raced)', async () => {
+  // This exercises appendDocument end to end against the real route, but it runs against
+  // the in-memory repo (no Firestore in tests), where there's no real I/O between the read
+  // and the write — Node's scheduler doesn't reliably interleave five Promise.all'd calls
+  // without one, so this version of the test can pass even without the fix (confirmed: it
+  // did, when checked against the pre-fix read-modify-write code). It's kept as a basic
+  // sanity check on the route/repo wiring; the actual correctness guarantee is
+  // appendDocument's Firestore implementation using arrayUnion, which is atomic on the
+  // server regardless of timing — verified by reading Firestore's own documented semantics,
+  // not by a test that can only prove the bug under cooperative scheduling.
+  const buyer = await company('race');
+  await call('POST', '/b2b/organisation', { name: 'Race Co' }, buyer);
+  const tpl = await call('POST', '/b2b/templates', { name: 'T', items: [
+    { title: 'Item A' }, { title: 'Item B' }, { title: 'Item C' }, { title: 'Item D' }, { title: 'Item E' },
+  ] }, buyer);
+  const sent = await call('POST', '/b2b/requests', { templateId: tpl.body.template.id, supplierName: 'S', supplierEmail: 's@example.com' }, buyer);
+  const link = await call('GET', sent.body.api);
+  const itemIds: string[] = link.body.items.map((i: { id: string }) => i.id);
+
+  await Promise.all(itemIds.map((itemId, i) =>
+    call('POST', `/b2b/supply/${sent.body.token}/documents`, { itemId, fileName: `f${i}.pdf`, mimeType: 'application/pdf', imageBase64: 'aGVsbG8=' })
+  ));
+
+  const dashboard = await call('GET', `/b2b/requests/${sent.body.requestId}`, undefined, buyer);
+  assert.equal(dashboard.body.documents.length, 5, 'all five concurrent uploads must be present, none silently dropped');
+  assert.equal(new Set(dashboard.body.documents.map((d: { itemId: string }) => d.itemId)).size, 5, 'one document per item, not duplicated or misassigned');
 });
 
 

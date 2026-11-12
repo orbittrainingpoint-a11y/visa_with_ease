@@ -277,8 +277,14 @@ export function B2BDashboardPage() {
       const o = await api<{ organisation: Organisation | null }>('/b2b/organisation');
       setOrg(o.organisation);
       if (o.organisation) {
-        setTemplates((await api<{ templates: Template[] }>('/b2b/templates')).templates);
-        setRequests((await api<{ requests: RequestRow[] }>('/b2b/requests')).requests);
+        // Independent of each other — fire together instead of waiting on one before
+        // starting the next, which was costing a full extra round trip on every refresh.
+        const [tpl, req] = await Promise.all([
+          api<{ templates: Template[] }>('/b2b/templates'),
+          api<{ requests: RequestRow[] }>('/b2b/requests'),
+        ]);
+        setTemplates(tpl.templates);
+        setRequests(req.requests);
       }
     } catch (e) { setError((e as Error).message); }
   }

@@ -11,6 +11,8 @@ import { saveSupplierFile, type B2BRepo, type BusinessRequest, type Organisation
 import { analyzeTradeDocument } from './tradeDocumentVision.js';
 import { escapeHtml, uploadProblem } from '../services/compliance.js';
 import { isEmailConfigured, sendEmail } from '../services/email.js';
+import { createBusinessAiProvider, type BusinessGrounding } from '../services/aiProviders.js';
+import { chatRequestSchema } from '@visaiq/contracts';
 
 /**
  * A red_flag finding always means a person should look again. Short of that, an overall
@@ -87,6 +89,7 @@ export function b2bRouter(
   // Every company endpoint needs a signed-in business account. Supplier endpoints need only the link.
   const company: RequestHandler[] = [requireAuth, requireBusiness];
   const router = express.Router();
+  const businessAi = createBusinessAiProvider();
 
   // ── The company side (signed in) ─────────────────────────────────────────────
 
@@ -195,6 +198,25 @@ export function b2bRouter(
     r.revoked = true;
     await repo.saveRequest(r);
     res.json({ id: r.id, revoked: true });
+  }));
+
+  /** A business-scoped chat assistant, grounded in the caller's own checklists and requests. */
+  router.post('/chat', company, wrap(async (req, res) => {
+    const parsed = chatRequestSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: { code: 'INVALID_BODY', message: 'A chat message is required' } });
+    const org = await repo.orgByOwner(req.user!.uid);
+    if (!org) return res.json(await businessAi.chat(parsed.data));
+    const [templates, requestList] = await Promise.all([repo.templatesForOrg(org.id), repo.requestsForOrg(org.id)]);
+    const now = new Date();
+    const grounding: BusinessGrounding = {
+      orgName: org.name,
+      templates: templates.map((t) => ({ name: t.name, itemCount: t.items.length })),
+      requests: requestList.map((r) => {
+        const rd = readiness(r.items, r.documents, now);
+        return { supplierName: r.supplierName, title: r.title, percent: rd.percent, status: overallLabel(rd), revoked: r.revoked };
+      }),
+    };
+    res.json(await businessAi.chat(parsed.data, grounding));
   }));
 
   // ── The supplier side (no account: the unique link is the key) ───────────────

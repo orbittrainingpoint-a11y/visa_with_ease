@@ -38,10 +38,10 @@ test('a company sends a checklist link; the supplier uploads with no account; re
   await expect(page.getByText('50% of required documents received')).toBeVisible();
   await expect(licence.getByText('Received', { exact: true })).toBeVisible();
 
-  // The company signs in to its own business area and sees the same readiness.
+  // The company signs in to its own business area and checks status — the requests list
+  // and per-request readiness live on their own Status page, not the dashboard.
   await useBusinessSession(page, session);
-  await page.goto('/business');
-  await expect(page.getByRole('heading', { name: 'Gulf Supplies LLC' })).toBeVisible();
+  await page.goto('/business/status');
   await expect(page.getByRole('button', { name: /Acme Trading/ })).toContainText('50%');
   await page.getByRole('button', { name: /Acme Trading/ }).click();
   await expect(page.getByRole('region', { name: 'Readiness' })).toContainText('50% complete');

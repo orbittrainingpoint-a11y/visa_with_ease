@@ -8,9 +8,12 @@
 // the same topbar + .page/.page-title/.settings-card components for the signed-in area, and the same
 // dot-and-pill status badge used throughout the consumer app for readiness states.
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, Building2, CheckCircle2, Clock, FileText, ScanSearch, Ship, Upload } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import {
+  AlertTriangle, Building2, CheckCircle2, ChevronDown, Clock, FileText, Headset, Home,
+  HelpCircle, Mail, MessageCircle, ScanSearch, Send, Ship, Upload, User,
+} from 'lucide-react';
 import type { AuditResult } from '@visaiq/contracts';
 import { parseChecklistLines } from './checklistText';
 import { STARTER_TEMPLATES, starterTemplateText } from './starterTemplates';
@@ -55,6 +58,21 @@ function fileToBase64(file: File): Promise<string> {
 const muted: CSSProperties = { color: '#64748b', fontSize: 14, margin: 0, lineHeight: 1.55 };
 const centerPage: CSSProperties = { minHeight: '100vh', display: 'grid', alignContent: 'center', justifyContent: 'center', padding: 24, background: '#f8fafc' };
 
+/**
+ * The same accent palette the consumer mobile app already defines (apps/mobile/src/theme.ts) —
+ * this business surface's navy/royal base already matches it exactly, but until now nothing
+ * here used the rest of it. Reusing it (rather than inventing new colors) keeps the business
+ * product visually part of the same brand instead of its own two-tone island.
+ */
+const ACCENT = {
+  green: '#10B981', greenBg: '#D1FAE5',
+  gold: '#D97706', goldBg: '#FEF3C7',
+  rose: '#DC2626', roseBg: '#FEF2F2',
+  teal: '#0EA5E9', tealBg: '#E0F2FE',
+  purple: '#7C3AED', purpleBg: '#EDE9FE',
+  royal: '#1A56DB', royalBg: '#EFF6FF',
+};
+
 // ─── The same dot-and-pill status badge used across the consumer app ─────────
 
 function Pill({ bg, text, dot, children }: { bg: string; text: string; dot: string; children: ReactNode }) {
@@ -87,11 +105,12 @@ function OverallStatusPill({ label }: { label: string }) {
   return <Pill bg={c.bg} text={c.text} dot={c.dot}>{label}</Pill>;
 }
 
-/** Same .metric tile the consumer dashboard's hero row uses — icon, label, number. */
-function Metric({ icon: Icon, label, value, tone }: { icon: typeof Upload; label: string; value: string; tone?: 'warn' }) {
+/** Same .metric tile the consumer dashboard's hero row uses — icon, label, number, each
+ *  given its own accent color instead of one flat blue, so the four read apart at a glance. */
+function Metric({ icon: Icon, label, value, accent }: { icon: typeof Upload; label: string; value: string; accent?: string }) {
   return (
-    <article className={`metric ${tone ?? ''}`}>
-      <Icon size={19} />
+    <article className="metric">
+      <Icon size={19} color={accent ?? ACCENT.royal} />
       <span>{label}</span>
       <strong>{value}</strong>
     </article>
@@ -212,29 +231,35 @@ export function SupplyPage() {
 
         {view.items.map((item) => {
           const st = statusOf(item.id);
+          const c = ITEM_STATUS_COLORS[st?.status ?? 'missing'] ?? ITEM_STATUS_COLORS.missing;
           return (
-            <section key={item.id} className="settings-card" aria-label={item.title}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
-                <strong style={{ color: '#0f172a' }}>{item.title}{item.required ? '' : ' (optional)'}</strong>
-                <ItemStatusPill status={st?.status ?? 'missing'} />
-              </div>
-              {item.description && <p style={muted}>{item.description}</p>}
-              {st?.note && <p style={{ ...muted, color: '#92400e', fontWeight: 700 }}>{st.note}</p>}
-              <div style={{ display: 'grid', gap: 10, maxWidth: 360 }}>
-                <div className="b2b-field">
-                  <label htmlFor={`exp-${item.id}`}>Expiry date on this document (if it has one)</label>
-                  <input id={`exp-${item.id}`} type="date" value={expiry[item.id] ?? ''} onChange={(e) => setExpiry((x) => ({ ...x, [item.id]: e.target.value }))} />
+            <section key={item.id} className="settings-card" aria-label={item.title} style={{ borderLeft: `4px solid ${c.dot}` }}>
+              <div className="b2b-supply-item">
+                <span className="b2b-supply-icon" style={{ background: c.bg }}><FileText size={18} color={c.dot} /></span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
+                    <strong style={{ color: '#0f172a' }}>{item.title}{item.required ? '' : ' (optional)'}</strong>
+                    <ItemStatusPill status={st?.status ?? 'missing'} />
+                  </div>
+                  {item.description && <p style={muted}>{item.description}</p>}
+                  {st?.note && <p style={{ ...muted, color: '#92400e', fontWeight: 700 }}>{st.note}</p>}
+                  <div style={{ display: 'grid', gap: 10, maxWidth: 360, marginTop: 10 }}>
+                    <div className="b2b-field">
+                      <label htmlFor={`exp-${item.id}`}>Expiry date on this document (if it has one)</label>
+                      <input id={`exp-${item.id}`} type="date" value={expiry[item.id] ?? ''} onChange={(e) => setExpiry((x) => ({ ...x, [item.id]: e.target.value }))} />
+                    </div>
+                    <div className="b2b-field">
+                      <label htmlFor={`file-${item.id}`}>File (PDF, JPG, PNG or HEIC, up to 10 MB)</label>
+                      <input id={`file-${item.id}`} type="file" accept="application/pdf,image/jpeg,image/png,image/heic" disabled={busyItem === item.id}
+                        onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(item.id, f); e.target.value = ''; }}
+                        aria-label={`Upload ${item.title}`} />
+                    </div>
+                  </div>
+                  {busyItem === item.id && <p style={muted}>Uploading and checking…</p>}
+                  {notice[item.id] && <p style={muted}>{notice[item.id]}</p>}
+                  {st?.analysis && <AnalysisPanel analysis={st.analysis} decidesWho={view.requestedBy} />}
                 </div>
-                <div className="b2b-field">
-                  <label htmlFor={`file-${item.id}`}>File (PDF, JPG, PNG or HEIC, up to 10 MB)</label>
-                  <input id={`file-${item.id}`} type="file" accept="application/pdf,image/jpeg,image/png,image/heic" disabled={busyItem === item.id}
-                    onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(item.id, f); e.target.value = ''; }}
-                    aria-label={`Upload ${item.title}`} />
-                </div>
               </div>
-              {busyItem === item.id && <p style={muted}>Uploading and checking…</p>}
-              {notice[item.id] && <p style={muted}>{notice[item.id]}</p>}
-              {st?.analysis && <AnalysisPanel analysis={st.analysis} decidesWho={view.requestedBy} />}
             </section>
           );
         })}
@@ -263,7 +288,6 @@ export function B2BDashboardPage() {
   const [org, setOrg] = useState<Organisation | null | undefined>(undefined);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [requests, setRequests] = useState<RequestRow[]>([]);
-  const [detail, setDetail] = useState<RequestDetail | null>(null);
   const [sentLink, setSentLink] = useState<{ url: string; emailed: boolean; supplierEmail: string } | null>(null);
   const [error, setError] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -321,17 +345,6 @@ export function B2BDashboardPage() {
     } catch (e) { setError((e as Error).message); }
   }
 
-  async function open(id: string) {
-    setError('');
-    try { setDetail(await api<RequestDetail>(`/b2b/requests/${id}`)); } catch (e) { setError((e as Error).message); }
-  }
-
-  async function revoke(id: string) {
-    await api(`/b2b/requests/${id}/revoke`, { body: {} });
-    await open(id);
-    await refresh();
-  }
-
   if (org === undefined) return <main style={centerPage}><p style={muted}>Loading…</p></main>;
 
   const activeRequests = requests.filter((r) => !r.revoked);
@@ -387,17 +400,17 @@ export function B2BDashboardPage() {
                 </div>
               </article>
               <div className="metric-stack">
-                <Metric icon={CheckCircle2} label="Complete" value={String(counts.complete)} />
-                <Metric icon={AlertTriangle} label="Needs review" value={String(counts.needsReview)} tone={counts.needsReview > 0 ? 'warn' : undefined} />
-                <Metric icon={FileText} label="Missing items" value={String(counts.missing)} />
-                <Metric icon={Clock} label="Checklists saved" value={String(templates.length)} />
+                <Metric icon={CheckCircle2} label="Complete" value={String(counts.complete)} accent={ACCENT.green} />
+                <Metric icon={AlertTriangle} label="Needs review" value={String(counts.needsReview)} accent={ACCENT.gold} />
+                <Metric icon={FileText} label="Missing items" value={String(counts.missing)} accent={ACCENT.rose} />
+                <Metric icon={Clock} label="Checklists saved" value={String(templates.length)} accent={ACCENT.teal} />
               </div>
             </div>
 
             <div className="section-grid">
               <div style={{ display: 'grid', gap: 20, alignContent: 'start' }}>
                 <section className="settings-card">
-                  <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><FileText size={18} color="#1a56db" /> Checklists</h2>
+                  <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><FileText size={18} color={ACCENT.royal} /> Checklists</h2>
 
                   <div className="b2b-field">
                     <label>Start from a template</label>
@@ -430,9 +443,11 @@ export function B2BDashboardPage() {
                     </div>
                   )}
                 </section>
+              </div>
 
+              <div style={{ display: 'grid', gap: 20, alignContent: 'start' }}>
                 <section className="settings-card">
-                  <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><Upload size={18} color="#1a56db" /> Send a request</h2>
+                  <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><Upload size={18} color={ACCENT.teal} /> Send a request</h2>
                   <div className="b2b-field">
                     <label htmlFor="sup-name">Supplier name</label>
                     <input id="sup-name" value={supplier.name} onChange={(e) => setSupplier({ ...supplier, name: e.target.value })} />
@@ -458,64 +473,11 @@ export function B2BDashboardPage() {
                   )}
                 </section>
               </div>
-
-              <div style={{ display: 'grid', gap: 20, alignContent: 'start' }}>
-                <section className="settings-card">
-                  <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><Clock size={18} color="#1a56db" /> Requests</h2>
-                  {requests.length === 0 && <p style={muted}>No requests yet.</p>}
-                  {requests.length > 0 && (
-                    <div style={{ display: 'grid', gap: 8 }}>
-                      {requests.map((r) => (
-                        <button key={r.id} className="b2b-request-row" onClick={() => open(r.id)}>
-                          <span><strong style={{ color: '#0f172a' }}>{r.supplierName}</strong> <span style={{ color: '#64748b' }}>· {r.title}</span></span>
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <span style={{ fontWeight: 800, color: '#0f172a' }}>{r.percent}%</span>
-                            {r.revoked ? <span style={{ color: '#94a3b8', fontSize: 12, fontWeight: 700 }}>Cancelled</span> : <OverallStatusPill label={r.status} />}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                {detail && (
-                  <section className="settings-card" aria-label="Readiness">
-                    <h2 style={{ fontSize: 15, margin: '0 0 2px' }}>{detail.request.supplierName}: {detail.readiness.percent}% complete</h2>
-                    <p style={muted}>{detail.readiness.received} received · {detail.readiness.needsReview} need review · {detail.readiness.missing} missing</p>
-                    <div>
-                      {detail.readiness.items.map((i) => (
-                        <div key={i.itemId} className="b2b-item-row">
-                          <span>{i.title}{i.required ? '' : ' (optional)'}{i.note ? <span style={{ color: '#92400e' }}> — {i.note}</span> : ''}</span>
-                          <ItemStatusPill status={i.status} />
-                        </div>
-                      ))}
-                    </div>
-                    <p style={{ ...muted, fontSize: 13 }}>The decision to accept or reject this supplier is yours. Visa With Ease does not approve or certify suppliers.</p>
-                    {!detail.request.revoked && (
-                      <button className="primary-button" style={{ background: '#b91c1c', justifySelf: 'start' }} onClick={() => revoke(detail.request.id)}>Cancel this link</button>
-                    )}
-                  </section>
-                )}
-
-                {detail && detail.documents.length > 0 && (
-                  <section className="settings-card">
-                    <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><ScanSearch size={18} color="#1a56db" /> Documents received</h2>
-                    {detail.documents.map((d) => {
-                      const itemTitle = detail.readiness.items.find((i) => i.itemId === d.itemId)?.title ?? d.fileName;
-                      return (
-                        <div key={d.id} style={{ borderBottom: '1px solid #f1f5f9', padding: '10px 0' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
-                            <span><strong style={{ color: '#0f172a' }}>{itemTitle}</strong> <span style={{ color: '#64748b', fontSize: 13 }}>· {d.fileName}</span></span>
-                            <span style={{ color: '#94a3b8', fontSize: 12 }}>{new Date(d.uploadedAt).toLocaleString()}</span>
-                          </div>
-                          {d.analysis && <AnalysisPanel analysis={d.analysis} decidesWho="you" />}
-                        </div>
-                      );
-                    })}
-                  </section>
-                )}
-              </div>
             </div>
+
+            <p style={{ ...muted, textAlign: 'center', marginTop: 4 }}>
+              Already sent a request? <Link to="/business/status" style={{ color: ACCENT.royal, fontWeight: 700 }}>Check its status</Link>.
+            </p>
           </>
         )}
       </section>
@@ -523,7 +485,332 @@ export function B2BDashboardPage() {
   );
 }
 
+// ─── Status: every supplier request and its readiness, in one place ──────────
+
+export function B2BStatusPage() {
+  const signedIn = !!token();
+  const [requests, setRequests] = useState<RequestRow[] | undefined>(undefined);
+  const [detail, setDetail] = useState<RequestDetail | null>(null);
+  const [error, setError] = useState('');
+
+  async function refresh() {
+    try { setRequests((await api<{ requests: RequestRow[] }>('/b2b/requests')).requests); }
+    catch (e) { setError((e as Error).message); }
+  }
+  useEffect(() => { if (signedIn) void refresh(); }, [signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!signedIn) return <Navigate to="/business/sign-in" replace />;
+
+  async function open(id: string) {
+    setError('');
+    try { setDetail(await api<RequestDetail>(`/b2b/requests/${id}`)); } catch (e) { setError((e as Error).message); }
+  }
+
+  async function revoke(id: string) {
+    await api(`/b2b/requests/${id}/revoke`, { body: {} });
+    await open(id);
+    await refresh();
+  }
+
+  return (
+    <BusinessFrame>
+      <section className="page">
+        <div className="page-title">
+          <div>
+            <p>Business</p>
+            <h1 style={{ display: 'flex', alignItems: 'center', gap: 10 }}><ScanSearch size={26} color={ACCENT.purple} /> Status</h1>
+          </div>
+        </div>
+        {error && <div className="form-error" role="alert" style={{ maxWidth: 760, marginBottom: 16 }}>{error}</div>}
+        {requests === undefined ? (
+          <p style={muted}>Loading…</p>
+        ) : (
+          <div className="section-grid">
+            <section className="settings-card">
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><Clock size={18} color={ACCENT.purple} /> Supplier requests</h2>
+              {requests.length === 0 && <p style={muted}>No requests yet — send one from Home.</p>}
+              {requests.length > 0 && (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {requests.map((r) => (
+                    <button key={r.id} className="b2b-request-row" onClick={() => open(r.id)}>
+                      <span><strong style={{ color: '#0f172a' }}>{r.supplierName}</strong> <span style={{ color: '#64748b' }}>· {r.title}</span></span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ fontWeight: 800, color: '#0f172a' }}>{r.percent}%</span>
+                        {r.revoked ? <span style={{ color: '#94a3b8', fontSize: 12, fontWeight: 700 }}>Cancelled</span> : <OverallStatusPill label={r.status} />}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <div style={{ display: 'grid', gap: 20, alignContent: 'start' }}>
+              {detail && (
+                <section className="settings-card" aria-label="Readiness">
+                  <h2 style={{ fontSize: 15, margin: '0 0 2px' }}>{detail.request.supplierName}: {detail.readiness.percent}% complete</h2>
+                  <p style={muted}>{detail.readiness.received} received · {detail.readiness.needsReview} need review · {detail.readiness.missing} missing</p>
+                  <div>
+                    {detail.readiness.items.map((i) => (
+                      <div key={i.itemId} className="b2b-item-row">
+                        <span>{i.title}{i.required ? '' : ' (optional)'}{i.note ? <span style={{ color: '#92400e' }}> — {i.note}</span> : ''}</span>
+                        <ItemStatusPill status={i.status} />
+                      </div>
+                    ))}
+                  </div>
+                  <p style={{ ...muted, fontSize: 13 }}>The decision to accept or reject this supplier is yours. Visa With Ease does not approve or certify suppliers.</p>
+                  {!detail.request.revoked && (
+                    <button className="primary-button" style={{ background: ACCENT.rose, justifySelf: 'start' }} onClick={() => revoke(detail.request.id)}>Cancel this link</button>
+                  )}
+                </section>
+              )}
+
+              {detail && detail.documents.length > 0 && (
+                <section className="settings-card">
+                  <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, margin: '0 0 2px' }}><ScanSearch size={18} color={ACCENT.purple} /> Documents received</h2>
+                  {detail.documents.map((d) => {
+                    const itemTitle = detail.readiness.items.find((i) => i.itemId === d.itemId)?.title ?? d.fileName;
+                    return (
+                      <div key={d.id} style={{ borderBottom: '1px solid #f1f5f9', padding: '10px 0' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
+                          <span><strong style={{ color: '#0f172a' }}>{itemTitle}</strong> <span style={{ color: '#64748b', fontSize: 13 }}>· {d.fileName}</span></span>
+                          <span style={{ color: '#94a3b8', fontSize: 12 }}>{new Date(d.uploadedAt).toLocaleString()}</span>
+                        </div>
+                        {d.analysis && <AnalysisPanel analysis={d.analysis} decidesWho="you" />}
+                      </div>
+                    );
+                  })}
+                </section>
+              )}
+
+              {!detail && requests.length > 0 && <p style={muted}>Pick a request on the left to see its readiness.</p>}
+            </div>
+          </div>
+        )}
+      </section>
+    </BusinessFrame>
+  );
+}
+
+// ─── Chat: a business-scoped assistant, grounded in this company's own checklists and requests ──
+
+interface ChatMessage { role: 'user' | 'assistant'; text: string; degraded?: boolean }
+
+export function B2BChatPage() {
+  const signedIn = !!token();
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { role: 'assistant', text: "Hi! I can help with your checklists and supplier requests — ask me things like “what's missing” or “how do I send a new request”." },
+  ]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+
+  if (!signedIn) return <Navigate to="/business/sign-in" replace />;
+
+  async function send() {
+    const message = input.trim();
+    if (!message || busy) return;
+    setInput('');
+    setError('');
+    setMessages((m) => [...m, { role: 'user', text: message }]);
+    setBusy(true);
+    try {
+      const res = await api<{ reply: string; degraded?: boolean }>('/b2b/chat', { body: { message } });
+      setMessages((m) => [...m, { role: 'assistant', text: res.reply, degraded: res.degraded }]);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <BusinessFrame>
+      <section className="page" style={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 64px - 76px)' }}>
+        <div className="page-title">
+          <div>
+            <p>Business</p>
+            <h1 style={{ display: 'flex', alignItems: 'center', gap: 10 }}><MessageCircle size={26} color={ACCENT.teal} /> Chat</h1>
+          </div>
+        </div>
+        <section className="settings-card b2b-chat-card">
+          <div className="b2b-chat-log">
+            {messages.map((m, i) => (
+              <div key={i} className={`b2b-chat-bubble ${m.role}`}>
+                {m.role === 'assistant' && <Headset size={14} color={ACCENT.teal} />}
+                <span>{m.text}</span>
+              </div>
+            ))}
+            {busy && <div className="b2b-chat-bubble assistant"><Headset size={14} color={ACCENT.teal} /><span>Thinking…</span></div>}
+            <div ref={bottomRef} />
+          </div>
+          {error && <div className="form-error" role="alert" style={{ margin: '0 0 10px' }}>{error}</div>}
+          <form className="b2b-chat-composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask about a checklist or a supplier request…"
+              aria-label="Message"
+              disabled={busy}
+            />
+            <button className="primary-button" type="submit" disabled={busy || !input.trim()} aria-label="Send">
+              <Send size={16} />
+            </button>
+          </form>
+        </section>
+      </section>
+    </BusinessFrame>
+  );
+}
+
+// ─── FAQ: static, business-specific answers — no account data, no AI call ─────
+
+const BUSINESS_FAQ: Array<{ q: string; a: string }> = [
+  { q: 'How do checklists work?', a: 'A checklist is a reusable list of documents you need from a supplier (e.g. a trade licence, insurance certificate). Build one from scratch or start from a template, save it, and use it for as many supplier requests as you like.' },
+  { q: 'How does a supplier upload without an account?', a: 'When you send a request, we generate a one-time link tied to that checklist and that supplier. They open it, upload each document, and see their own progress — no sign-up needed on their side.' },
+  { q: "What's the difference between “Needs review” and “Missing”?", a: '“Missing” means nothing has been uploaded yet for that item. “Needs review” means something was uploaded but our automated check flagged it (for example, it looks expired or hard to read) — it still counts as received, just worth a second look before you decide to accept it.' },
+  { q: 'How long does a supplier link stay valid?', a: 'By default, 14 days from when you send it. After that, or if you cancel it yourself from Status, the supplier sees a clear “this link is no longer available” message instead of being able to upload.' },
+  { q: 'Can I cancel a request after sending it?', a: 'Yes — open it from Status and choose “Cancel this link”. The supplier immediately loses the ability to upload anything new to it.' },
+  { q: 'Do you approve or certify suppliers for us?', a: 'No. We check that each file is present, readable and in date — accepting or rejecting a supplier based on what they sent is always your decision, not ours.' },
+];
+
+export function B2BFaqPage() {
+  const signedIn = !!token();
+  const [openId, setOpenId] = useState<number | null>(0);
+  if (!signedIn) return <Navigate to="/business/sign-in" replace />;
+  return (
+    <BusinessFrame>
+      <section className="page">
+        <div className="page-title">
+          <div>
+            <p>Business</p>
+            <h1 style={{ display: 'flex', alignItems: 'center', gap: 10 }}><HelpCircle size={26} color={ACCENT.gold} /> FAQ</h1>
+          </div>
+        </div>
+        <section className="settings-card" style={{ maxWidth: 720 }}>
+          {BUSINESS_FAQ.map((item, i) => {
+            const open = openId === i;
+            return (
+              <div key={item.q} className="b2b-faq-item">
+                <button type="button" className="b2b-faq-question" onClick={() => setOpenId(open ? null : i)} aria-expanded={open}>
+                  <span>{item.q}</span>
+                  <ChevronDown size={18} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' }} />
+                </button>
+                {open && <p className="b2b-faq-answer">{item.a}</p>}
+              </div>
+            );
+          })}
+        </section>
+      </section>
+    </BusinessFrame>
+  );
+}
+
+// ─── Profile: who's signed in and which company, plus sign out ───────────────
+
+export function B2BProfilePage() {
+  const navigate = useNavigate();
+  const signedIn = !!token();
+  const [org, setOrg] = useState<Organisation & { createdAt?: string } | null | undefined>(undefined);
+  const sessionUser = (() => {
+    try {
+      const raw = localStorage.getItem(BUSINESS_SESSION_KEY);
+      return raw ? (JSON.parse(raw)?.user as { name?: string; email?: string } | undefined) ?? null : null;
+    } catch { return null; }
+  })();
+
+  useEffect(() => {
+    if (!signedIn) return;
+    api<{ organisation: (Organisation & { createdAt?: string }) | null }>('/b2b/organisation')
+      .then((r) => setOrg(r.organisation))
+      .catch(() => setOrg(null));
+  }, [signedIn]);
+
+  if (!signedIn) return <Navigate to="/business/sign-in" replace />;
+
+  function signOut() {
+    localStorage.removeItem(BUSINESS_SESSION_KEY);
+    navigate('/business/sign-in');
+  }
+
+  return (
+    <BusinessFrame>
+      <section className="page">
+        <div className="page-title">
+          <div>
+            <p>Business</p>
+            <h1 style={{ display: 'flex', alignItems: 'center', gap: 10 }}><User size={26} color={ACCENT.royal} /> Profile</h1>
+          </div>
+        </div>
+        <section className="settings-card" style={{ maxWidth: 480 }}>
+          <div className="b2b-profile-row">
+            <Building2 size={18} color={ACCENT.royal} />
+            <div>
+              <span className="b2b-profile-label">Company</span>
+              <strong>{org === undefined ? 'Loading…' : org?.name ?? 'Not set up yet'}</strong>
+            </div>
+          </div>
+          <div className="b2b-profile-row">
+            <User size={18} color={ACCENT.teal} />
+            <div>
+              <span className="b2b-profile-label">Your name</span>
+              <strong>{sessionUser?.name ?? '—'}</strong>
+            </div>
+          </div>
+          <div className="b2b-profile-row">
+            <Mail size={18} color={ACCENT.purple} />
+            <div>
+              <span className="b2b-profile-label">Work email</span>
+              <strong>{sessionUser?.email ?? '—'}</strong>
+            </div>
+          </div>
+          {org?.createdAt && (
+            <div className="b2b-profile-row">
+              <Clock size={18} color={ACCENT.gold} />
+              <div>
+                <span className="b2b-profile-label">Account created</span>
+                <strong>{new Date(org.createdAt).toLocaleDateString()}</strong>
+              </div>
+            </div>
+          )}
+          <button className="primary-button" style={{ background: ACCENT.rose, marginTop: 8 }} onClick={signOut}>Sign out</button>
+        </section>
+      </section>
+    </BusinessFrame>
+  );
+}
+
 // ─── Business sign-in and registration (their own door) ──────────────────────
+
+const NAV_TABS = [
+  { to: '/business', label: 'Home', icon: Home },
+  { to: '/business/status', label: 'Status', icon: ScanSearch },
+  { to: '/business/chat', label: 'Chat', icon: MessageCircle },
+  { to: '/business/faq', label: 'FAQ', icon: HelpCircle },
+  { to: '/business/profile', label: 'Profile', icon: User },
+] as const;
+
+/** The footer menu every signed-in business page shares — same role as the consumer
+ *  mobile app's own bottom tab bar (Home/Apps/Docs/Bookings/Chat/Profile), so the
+ *  business product reads as a sibling surface instead of a bare, nav-less form. */
+function BottomNav() {
+  const location = useLocation();
+  return (
+    <nav className="b2b-bottom-nav" aria-label="Business navigation">
+      {NAV_TABS.map(({ to, label, icon: Icon }) => {
+        const active = to === '/business' ? location.pathname === '/business' : location.pathname.startsWith(to);
+        return (
+          <Link key={to} to={to} className={`b2b-bottom-nav-item${active ? ' active' : ''}`}>
+            <Icon size={21} strokeWidth={active ? 2.4 : 1.8} />
+            <span>{label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
 function BusinessFrame({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
@@ -541,7 +828,8 @@ function BusinessFrame({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
-      {children}
+      <div style={signedIn ? { paddingBottom: 76 } : undefined}>{children}</div>
+      {signedIn && <BottomNav />}
     </div>
   );
 }
@@ -574,10 +862,10 @@ export function BusinessSignInPage() {
           {error && <div className="form-error" role="alert">{error}</div>}
           <button className="primary-button" type="submit" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
-        <p style={muted}>New company? <Link to="/business/register" style={{ color: '#1a56db', fontWeight: 700 }}>Create a business account</Link></p>
+        <p style={muted}>New company? <Link to="/business/register" style={{ color: ACCENT.royal, fontWeight: 700 }}>Create a business account</Link></p>
       </section>
-      <section className="auth-side">
-        <Building2 size={34} />
+      <section className="auth-side b2b-auth-side">
+        <span className="b2b-auth-icon"><Building2 size={30} /></span>
         <h2>Know exactly what's missing</h2>
         <p>Send a checklist link to any supplier — no account needed on their side. Track what's received, what needs a second look, and what's still outstanding.</p>
       </section>
@@ -616,10 +904,10 @@ export function BusinessRegisterPage() {
           {error && <div className="form-error" role="alert">{error}</div>}
           <button className="primary-button" type="submit" disabled={busy || !form.name || !form.companyName || !form.email || !form.password || !form.dateOfBirth}>{busy ? 'Creating…' : 'Create account'}</button>
         </form>
-        <p style={muted}>Already registered? <Link to="/business/sign-in" style={{ color: '#1a56db', fontWeight: 700 }}>Sign in</Link></p>
+        <p style={muted}>Already registered? <Link to="/business/sign-in" style={{ color: ACCENT.royal, fontWeight: 700 }}>Sign in</Link></p>
       </section>
-      <section className="auth-side">
-        <Building2 size={34} />
+      <section className="auth-side b2b-auth-side">
+        <span className="b2b-auth-icon"><Building2 size={30} /></span>
         <h2>One link per supplier, no accounts to manage</h2>
         <p>Build a checklist once, send a tokenised link to each supplier, and watch readiness update as documents come in.</p>
       </section>
@@ -633,6 +921,10 @@ export function BusinessProductRoutes() {
     <Routes>
       <Route path="/" element={<Navigate to="/business" replace />} />
       <Route path="/business" element={<B2BDashboardPage />} />
+      <Route path="/business/status" element={<B2BStatusPage />} />
+      <Route path="/business/chat" element={<B2BChatPage />} />
+      <Route path="/business/faq" element={<B2BFaqPage />} />
+      <Route path="/business/profile" element={<B2BProfilePage />} />
       <Route path="/business/sign-in" element={<BusinessSignInPage />} />
       <Route path="/business/register" element={<BusinessRegisterPage />} />
       <Route path="/supply/:token" element={<SupplyPage />} />

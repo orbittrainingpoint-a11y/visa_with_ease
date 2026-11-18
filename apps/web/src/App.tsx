@@ -50,7 +50,7 @@ import {
 import { DOC_GUIDES, HOW_TO_SECTIONS } from './guides';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { B2BDashboardPage, BusinessRegisterPage, BusinessSignInPage, SupplyPage } from './b2b/B2BPages';
+import { B2BChatPage, B2BDashboardPage, B2BFaqPage, B2BProfilePage, B2BStatusPage, BusinessRegisterPage, BusinessSignInPage, SupplyPage } from './b2b/B2BPages';
 import LandingPage from './LandingPage';
 import { BlogIndexPage, BlogPostPage, POSTS } from './Blog';
 import type { AuditResult, AuthSessionResponse, ChatResponse, Requirement, RequirementsResponse, VisaApplication } from '@visaiq/contracts';
@@ -656,6 +656,10 @@ function PublicSite() {
       <Route path="/dmca" element={<PublicPage><DmcaPage /></PublicPage>} />
       <Route path="/supply/:token" element={<SupplyPage />} />
       <Route path="/business" element={<B2BDashboardPage />} />
+      <Route path="/business/status" element={<B2BStatusPage />} />
+      <Route path="/business/chat" element={<B2BChatPage />} />
+      <Route path="/business/faq" element={<B2BFaqPage />} />
+      <Route path="/business/profile" element={<B2BProfilePage />} />
       <Route path="/business/sign-in" element={<BusinessSignInPage />} />
       <Route path="/business/register" element={<BusinessRegisterPage />} />
       <Route path="/pricing" element={<PublicPage><PricingPage /></PublicPage>} />

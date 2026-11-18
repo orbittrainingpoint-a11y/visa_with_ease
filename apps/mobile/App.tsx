@@ -7211,7 +7211,6 @@ function CameraScreen({ docType, back, onCapture, initialUri, initialMime }: { d
   const guide = DOC_GUIDES[docKind];
   const docLabel = DOC_KIND_LABEL[docKind];
   const [permission, requestPermission] = useCameraPermissions();
-  const [flash, setFlash] = useState<'off' | 'on'>('off');
   const [facing, setFacing] = useState<'front' | 'back'>(docKind === 'photo' ? 'front' : 'back');
   const [captured, setCaptured] = useState<string | null>(null);
   const [analysing, setAnalysing] = useState(false);
@@ -7461,7 +7460,8 @@ function CameraScreen({ docType, back, onCapture, initialUri, initialMime }: { d
         // children of the camera surface can keep stale pixels (e.g. a dismissed
         // overlay's dimming) on some devices.
         <View style={{ flex: 1 }}>
-        <CameraView key={cameraKey} ref={cameraRef} style={StyleSheet.absoluteFillObject} facing={facing} flash={facing === 'back' ? flash : 'off'} onCameraReady={() => { readyRef.current = true; }} />
+        {/* flash is always off: it washes out glossy IDs/passports and a strobing LED mid-scan reads as a glitch, not a feature */}
+        <CameraView key={cameraKey} ref={cameraRef} style={StyleSheet.absoluteFillObject} facing={facing} flash="off" onCameraReady={() => { readyRef.current = true; }} />
         <View style={{ flex: 1 }} pointerEvents="box-none">
           {/* Top bar */}
           <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 8 }}>
@@ -7476,9 +7476,6 @@ function CameraScreen({ docType, back, onCapture, initialUri, initialMime }: { d
                 <Ionicons name="camera-reverse-outline" size={22} color="#fff" />
               </Pressable>
             ) : null}
-            <Pressable onPress={() => setFlash((f) => (f === 'off' ? 'on' : 'off'))} accessibilityLabel="Toggle flash" style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name={flash === 'on' ? 'flash' : 'flash-off'} size={20} color={flash === 'on' ? '#F59E0B' : '#fff'} />
-            </Pressable>
           </View>
           {/* Live guidance — what the scanner sees right now */}
           <View style={{ alignItems: 'center', paddingHorizontal: 20 }}>

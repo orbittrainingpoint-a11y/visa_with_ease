@@ -7,6 +7,7 @@
     "scheme": "visaiqbusiness",
     "userInterfaceStyle": "light",
     "primaryColor": "#0b1f4b",
+    "newArchEnabled": false,
     "platforms": ["android"],
     "icon": "./assets/app-icon-1024.png",
     "android": {

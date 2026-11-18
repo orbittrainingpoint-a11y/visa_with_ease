@@ -12,6 +12,13 @@ let transporter: Transporter | null | undefined;
 
 function getTransporter(): Transporter | null {
   if (transporter !== undefined) return transporter;
+  // EMAIL_MOCK forces the same "not configured" fallback tests already exercise, so
+  // automated and manual test runs never make a real SMTP connection with real
+  // credentials to real-looking-but-fake recipient addresses.
+  if (process.env.EMAIL_MOCK === 'true') {
+    transporter = null;
+    return transporter;
+  }
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
   if (!user || !pass) {

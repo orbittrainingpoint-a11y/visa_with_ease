@@ -27,6 +27,9 @@ RUN pnpm --filter @visaiq/web build
 
 # ---- Serve the static build with nginx ----
 FROM nginx:alpine AS runtime
-COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+# A .template file (not conf.d/default.conf directly) so the official image's own
+# docker-entrypoint.d/20-envsubst-on-templates.sh substitutes ${NGINX_PORT} at container start —
+# each deployment's docker-compose file sets it to whatever port that deployment actually needs.
+COPY apps/web/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 80

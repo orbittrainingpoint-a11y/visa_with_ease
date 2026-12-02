@@ -46,6 +46,8 @@ services:
     # Same reason as backend's network_mode: host above — see that comment.
     # nginx.conf listens on 8081 directly now, not the usual 80.
     network_mode: host
+    environment:
+      - NGINX_PORT=8081
     depends_on:
       - backend
     deploy:

@@ -7,6 +7,8 @@ import cors from 'cors';
 import express from 'express';
 import { b2bRouter } from './b2b/routes.js';
 import { createB2BRepo } from './b2b/store.js';
+import { visaRouter } from './visa/routes.js';
+import { createVisaRepo } from './visa/store.js';
 import { OAuth2Client } from 'google-auth-library';
 import helmet from 'helmet';
 import jwt from 'jsonwebtoken';
@@ -71,7 +73,9 @@ import {
   savePassportData,
   getPassportDataForApplication,
   resolveConsultantId,
-  setUserConsultantId
+  setUserConsultantId,
+  resolveVendorId,
+  setUserVendorId
 } from './services/appStore.js';
 import { createMeetEvent, isMeetConfigured, joinWindow } from './services/meetings.js';
 import { parsePassportData } from './services/passportMrz.js';
@@ -158,6 +162,9 @@ const clientAccountOnly: express.RequestHandler = (req, res, next) => {
   if (isBusinessOnly(roles)) {
     return res.status(403).json({ error: { code: 'BUSINESS_ACCOUNT', message: 'Business accounts cannot use the personal visa features. Use the business portal.' } });
   }
+  if (roles.includes('vendor') && !roles.includes('consumer') && !roles.includes('platform_admin')) {
+    return res.status(403).json({ error: { code: 'VENDOR_ACCOUNT', message: 'Vendor accounts cannot buy visa applications. Use the vendor portal.' } });
+  }
   next();
 };
 
@@ -187,6 +194,7 @@ async function verifyGoogleTokenWithGoogle(idToken: string, audiences: string[])
 export function createApp(services: Services = createServices(), options: AppOptions = {}) {
   const app = express();
   const b2bRepo = createB2BRepo();
+  const visaRepo = createVisaRepo();
 
   // Deployed behind exactly one reverse proxy hop (the VPS's own nginx/Caddy
   // terminating TLS — see DEPLOY.md), so trust exactly one hop of
@@ -338,6 +346,27 @@ export function createApp(services: Services = createServices(), options: AppOpt
     const token = signToken({ uid: record.uid, email: record.email, roles: record.roles }, '1d');
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     await appendAuditLog({ actor: email, action: 'CONSULTANT_LOGIN', resource: 'auth', ip: req.ip ?? '?' });
+    res.status(201).json({ token, user: { uid: record.uid, email: record.email, name: record.name, roles: record.roles }, expiresAt });
+  });
+
+  // Vendor sign-in: the real visa-fulfillment partners the admin team assigns paid orders to.
+  // Same shape as /auth/consultant-session — a separate door, only for accounts a platform admin
+  // has actually linked to a vendor profile via /admin/vendors/:vendorId/invite.
+  app.post('/auth/vendor-session', authLimiter, validateBody(authSessionRequestSchema), async (req, res) => {
+    const { email, password } = req.body;
+    const record = await getUserByEmail(email);
+    if (!record || !verifyPassword(password, record.passwordHash)) {
+      return res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Incorrect email or password' } });
+    }
+    if (record.status === 'suspended') {
+      return res.status(403).json({ error: { code: 'ACCOUNT_SUSPENDED', message: 'This account has been suspended. Contact support.' } });
+    }
+    if (!record.roles.includes('vendor')) {
+      return res.status(403).json({ error: { code: 'NOT_A_VENDOR', message: 'This is not a vendor account. Use the normal sign-in, or ask your administrator for a vendor invitation.' } });
+    }
+    const token = signToken({ uid: record.uid, email: record.email, roles: record.roles }, '1d');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    await appendAuditLog({ actor: email, action: 'VENDOR_LOGIN', resource: 'auth', ip: req.ip ?? '?' });
     res.status(201).json({ token, user: { uid: record.uid, email: record.email, name: record.name, roles: record.roles }, expiresAt });
   });
 
@@ -1296,6 +1325,84 @@ export function createApp(services: Services = createServices(), options: AppOpt
     } catch (err) {
       next(err);
     }
+  });
+
+  // ── Visa marketplace: vendor onboarding and order assignment (platform_admin only) ──────────
+
+  /** Creates a real vendor profile. Unlike the hardcoded consultant directory, there's no seeded
+   *  list here — every vendor is a real partner the admin team actually onboards. */
+  app.post('/admin/vendors', requireAuth, requireRole('platform_admin'), async (req, res, next) => {
+    try {
+      const { name, contactEmail, countries, notes } = (req.body ?? {}) as Record<string, unknown>;
+      if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: { code: 'INVALID_BODY', message: 'A vendor name is required' } });
+      if (typeof contactEmail !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) return res.status(400).json({ error: { code: 'INVALID_EMAIL', message: 'A valid contact email is required' } });
+      const countryList = Array.isArray(countries) ? countries.filter((c): c is string => typeof c === 'string') : [];
+      const vendor = await visaRepo.createVendor({ name: name.trim(), contactEmail, countries: countryList, notes: typeof notes === 'string' ? notes : undefined });
+      await appendAuditLog({ actor: req.user!.email ?? req.user!.uid, action: 'CREATE_VENDOR', resource: vendor.id, ip: req.ip ?? '?' });
+      res.status(201).json({ vendor });
+    } catch (err) { next(err); }
+  });
+
+  app.get('/admin/vendors', requireAuth, requireRole('platform_admin'), async (_req, res, next) => {
+    try { res.json({ vendors: await visaRepo.listVendors() }); } catch (err) { next(err); }
+  });
+
+  /** Creates a login for an existing vendor profile. Same shape as /admin/consultants/invite:
+   *  a random throwaway password, forcing the password-setup email flow. */
+  app.post('/admin/vendors/:vendorId/invite', requireAuth, requireRole('platform_admin'), async (req, res, next) => {
+    try {
+      const vendorId = req.params.vendorId as string;
+      const { email, name } = (req.body ?? {}) as { email?: unknown; name?: unknown };
+      if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: { code: 'INVALID_EMAIL', message: 'A valid email address is required' } });
+      if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: { code: 'INVALID_BODY', message: 'name is required' } });
+      if (!(await visaRepo.getVendor(vendorId))) throw notFound('Vendor profile not found');
+      if (await getUserByEmail(email)) return res.status(409).json({ error: { code: 'EMAIL_TAKEN', message: 'An account with that email already exists.' } });
+      const uid = `vendor-${createHash('sha256').update(email.toLowerCase()).digest('base64url').slice(0, 16)}`;
+      await createUser({ uid, email, name: name.trim(), passwordHash: hashPassword(randomBytes(32).toString('hex')), roles: ['vendor'] });
+      await setUserVendorId(email, vendorId);
+      const token = randomBytes(32).toString('hex');
+      await setResetToken(token, { email: email.toLowerCase(), expiresAt: Date.now() + 72 * 3600_000 });
+      const setupUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:5174'}/reset-password?token=${token}`;
+      let emailed = false;
+      if (isEmailConfigured()) { try { await sendPasswordResetEmail(email, setupUrl); emailed = true; } catch { /* the admin still gets the link */ } }
+      await appendAuditLog({ actor: req.user!.email ?? req.user!.uid, action: 'INVITE_VENDOR', resource: `${email}:${vendorId}`, ip: req.ip ?? '?' });
+      res.status(201).json({ uid, email, vendorId, setupUrl, emailed, expiresInHours: 72 });
+    } catch (err) { next(err); }
+  });
+
+  app.get('/admin/visa-orders', requireAuth, requireRole('platform_admin'), async (_req, res, next) => {
+    try { res.json({ orders: await visaRepo.listAllOrders() }); } catch (err) { next(err); }
+  });
+
+  /** Marks an order paid by hand, for the current bank-transfer payment method — the admin
+   *  checks the bank statement for a transfer matching the order id, then confirms it here. */
+  app.post('/admin/visa-orders/:id/confirm-payment', requireAuth, requireRole('platform_admin'), async (req, res, next) => {
+    try {
+      const order = await visaRepo.getOrder(req.params.id as string);
+      if (!order) throw notFound('Order not found');
+      order.paymentStatus = 'paid';
+      order.status = 'paid';
+      order.updatedAt = new Date().toISOString();
+      await visaRepo.saveOrder(order);
+      await appendAuditLog({ actor: req.user!.email ?? req.user!.uid, action: 'CONFIRM_PAYMENT', resource: order.id, ip: req.ip ?? '?' });
+      res.json({ order });
+    } catch (err) { next(err); }
+  });
+
+  app.post('/admin/visa-orders/:id/assign', requireAuth, requireRole('platform_admin'), async (req, res, next) => {
+    try {
+      const { vendorId } = (req.body ?? {}) as { vendorId?: unknown };
+      if (typeof vendorId !== 'string' || !vendorId) return res.status(400).json({ error: { code: 'INVALID_BODY', message: 'vendorId is required' } });
+      const order = await visaRepo.getOrder(req.params.id as string);
+      if (!order) throw notFound('Order not found');
+      if (!(await visaRepo.getVendor(vendorId))) throw notFound('Vendor profile not found');
+      order.assignedVendorId = vendorId;
+      order.status = 'assigned';
+      order.updatedAt = new Date().toISOString();
+      await visaRepo.saveOrder(order);
+      await appendAuditLog({ actor: req.user!.email ?? req.user!.uid, action: 'ASSIGN_VENDOR', resource: `${order.id}:${vendorId}`, ip: req.ip ?? '?' });
+      res.json({ order });
+    } catch (err) { next(err); }
   });
 
   // ── Face verification ────────────────────────────────────────────────────
@@ -2300,6 +2407,7 @@ export function createApp(services: Services = createServices(), options: AppOpt
 
   // Business document requests (new product, prototype): see ./b2b/routes.ts
   app.use('/b2b', b2bRouter(b2bRepo, requireAuth, requireRole('business_owner', 'business_member'), auditLimiter, sensitiveLimiter));
+  app.use(visaRouter(visaRepo, requireAuth, requireRole, clientAccountOnly, resolveVendorId, auditLimiter));
 
   app.use((_req, _res, next) => {
     next(notFound('Not found'));

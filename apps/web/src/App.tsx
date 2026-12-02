@@ -51,6 +51,7 @@ import { DOC_GUIDES, HOW_TO_SECTIONS } from './guides';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { B2BChatPage, B2BDashboardPage, B2BFaqPage, B2BProfilePage, B2BStatusPage, BusinessRegisterPage, BusinessSignInPage, SupplyPage } from './b2b/B2BPages';
+import { AdminVisaPage, VendorDashboardPage, VendorSignInPage, VisaApplicationWizard, VisaOrdersPage, VisaSearchPage } from './visa/VisaPages';
 import LandingPage from './LandingPage';
 import { BlogIndexPage, BlogPostPage, POSTS } from './Blog';
 import type { AuditResult, AuthSessionResponse, ChatResponse, Requirement, RequirementsResponse, VisaApplication } from '@visaiq/contracts';
@@ -185,7 +186,7 @@ export function App() {
     '/', '/services', '/process', '/about', '/contact', '/faq',
     '/privacy', '/terms', '/dmca', '/pricing', '/help', '/partners',
     '/visa-calculator', '/bank-balance', '/embassy-finder',
-    '/country-comparison', '/visa-waiver', '/rejection-analyzer',
+    '/country-comparison', '/visa-waiver', '/rejection-analyzer', '/visa',
   ];
   const [session, setSession] = useStoredSession();
   const [showNotifs, setShowNotifs] = useState(false);
@@ -199,7 +200,7 @@ export function App() {
   useEffect(() => { setMobileNavOpen(false); }, [location.pathname]);
 
   // The supplier's upload page is public (the link is the key); the company page handles its own sign-in.
-  if (publicPaths.includes(location.pathname) || location.pathname.startsWith('/blog') || location.pathname.startsWith('/supply/') || location.pathname.startsWith('/business')) {
+  if (publicPaths.includes(location.pathname) || location.pathname.startsWith('/blog') || location.pathname.startsWith('/supply/') || location.pathname.startsWith('/business') || location.pathname.startsWith('/vendor')) {
     return <PublicSite />;
   }
 
@@ -269,6 +270,8 @@ export function App() {
           <Route path="/onboarding" element={<Onboarding />} />
           <Route path="/applications" element={<Applications />} />
           <Route path="/applications/:id" element={<ApplicationDetail />} />
+          <Route path="/visa/apply" element={<VisaApplicationWizard />} />
+          <Route path="/visa/orders" element={<VisaOrdersPage />} />
           <Route path="/upload" element={<UploadFlow />} />
           <Route path="/audit/:docId" element={<AuditReport />} />
           <Route path="/requirements" element={<Requirements />} />
@@ -297,6 +300,11 @@ export function App() {
           <Route path="/admin" element={
             session.user.roles.includes('platform_admin')
               ? <Admin />
+              : <Navigate to="/app" replace />
+          } />
+          <Route path="/admin/visa" element={
+            session.user.roles.includes('platform_admin')
+              ? <AdminVisaPage />
               : <Navigate to="/app" replace />
           } />
           <Route path="/visa-calculator" element={<VisaCalculator />} />
@@ -662,6 +670,9 @@ function PublicSite() {
       <Route path="/business/profile" element={<B2BProfilePage />} />
       <Route path="/business/sign-in" element={<BusinessSignInPage />} />
       <Route path="/business/register" element={<BusinessRegisterPage />} />
+      <Route path="/visa" element={<VisaSearchPage />} />
+      <Route path="/vendor" element={<VendorSignInPage />} />
+      <Route path="/vendor/orders" element={<VendorDashboardPage />} />
       <Route path="/pricing" element={<PublicPage><PricingPage /></PublicPage>} />
       <Route path="/help" element={<PublicPage><HelpCenter /></PublicPage>} />
       <Route path="/partners" element={<PublicPage><EcosystemPartners /></PublicPage>} />
@@ -2930,7 +2941,10 @@ function Admin() {
       <article className="panel">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <h2 style={{ margin: 0 }}>Requirements database</h2>
-          <Link to="/admin/knowledge-base" className="primary-button" style={{ padding: '7px 14px', fontSize: 12 }}><BookOpen size={14} /> Manage knowledge base</Link>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Link to="/admin/visa" className="primary-button" style={{ padding: '7px 14px', fontSize: 12 }}>Visa marketplace</Link>
+            <Link to="/admin/knowledge-base" className="primary-button" style={{ padding: '7px 14px', fontSize: 12 }}><BookOpen size={14} /> Manage knowledge base</Link>
+          </div>
         </div>
         <div className="cards-list compact">
           {data.requirementsDb.map((item) => <div className="app-card" key={item.route}><Globe2 size={20} /><div><h3>{item.route}</h3><p>{item.freshness}</p></div><span className="status ready">{item.coverage}</span></div>)}

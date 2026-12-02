@@ -22,6 +22,8 @@ export interface UserRecord {
   emailOptOut?: boolean;
   /** For role 'consultant': which marketplace consultant this login is (set by a platform admin). */
   consultantId?: string;
+  /** For role 'vendor': which visa-fulfillment vendor this login is (set by a platform admin). */
+  vendorId?: string;
   createdAt?: string;
   /** Marks a record that was never a real signup (the built-in demo login
    *  account, canned audit-log entries below) so admin views can show it's
@@ -706,6 +708,37 @@ export async function setUserConsultantId(email: string, consultantId: string | 
   if (!doc.exists) return false;
   const current = (doc.data() as UserRecord).roles ?? ['consumer'];
   await ref.set({ consultantId: consultantId ?? null, roles: withRole(current) }, { merge: true });
+  return true;
+}
+
+/** Same shape as resolveConsultantId — no hardcoded demo vendor, since there's no seeded vendor
+ *  marketplace data; real vendor accounts only ever come from an admin invite. */
+export async function resolveVendorId(user: { email?: string; uid: string }): Promise<string | null> {
+  if (!user.email) return null;
+  const record = await getUserByEmail(user.email);
+  return record?.vendorId ?? null;
+}
+
+export async function setUserVendorId(email: string, vendorId: string | null): Promise<boolean> {
+  const key = email.toLowerCase();
+  const withRole = (roles: string[]) => {
+    const rest = roles.filter((r) => r !== 'vendor');
+    return vendorId ? [...rest, 'vendor'] : rest;
+  };
+  const db = getDb();
+  if (!db) {
+    const u = memUsers.get(key);
+    if (!u) return false;
+    const next = { ...u, roles: withRole(u.roles) };
+    if (vendorId) next.vendorId = vendorId; else delete next.vendorId;
+    memUsers.set(key, next);
+    return true;
+  }
+  const ref = db.collection('users').doc(key);
+  const doc = await ref.get();
+  if (!doc.exists) return false;
+  const current = (doc.data() as UserRecord).roles ?? ['consumer'];
+  await ref.set({ vendorId: vendorId ?? null, roles: withRole(current) }, { merge: true });
   return true;
 }
 

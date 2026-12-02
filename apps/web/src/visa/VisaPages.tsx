@@ -1,15 +1,18 @@
 // The visa marketplace: search by nationality/destination, apply (passport + documents + pay),
 // track status, and — for vendor accounts — process assigned orders.
 //
-// Buyer-facing pages (search, apply, my applications) reuse the MAIN app's own session (the same
-// 'visaiq.session' key App.tsx's useStoredSession manages) — a buyer is just a regular signed-in
-// consumer, nothing product-specific. Vendor pages keep their own session, same pattern as the
-// business product's BUSINESS_SESSION_KEY in ../b2b/B2BPages.tsx, since a vendor login is a
-// separate door (/auth/vendor-session), not a consumer account.
+// Buyer-facing pages (search, results, destination detail, apply, my applications) reuse the MAIN
+// app's own session (the same 'visaiq.session' key App.tsx's useStoredSession manages) — a buyer is
+// just a regular signed-in consumer, nothing product-specific. Vendor pages keep their own session,
+// same pattern as the business product's BUSINESS_SESSION_KEY in ../b2b/B2BPages.tsx, since a vendor
+// login is a separate door (/auth/vendor-session), not a consumer account.
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Clock, FileCheck2, Plane, ShieldCheck, Upload, UserPlus, XCircle } from 'lucide-react';
+import {
+  ArrowLeft, CheckCircle2, Clock, FileCheck2, FileText, Plane, Search, ShieldCheck, Upload,
+  UserPlus, Users, XCircle, Zap,
+} from 'lucide-react';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:3001';
 const SESSION_KEY = 'visaiq.session';
@@ -53,6 +56,32 @@ interface VisaSku {
   price: number; currency: string;
 }
 
+const TIER_ORDER: Record<string, number> = { standard: 0, express: 1, super_express: 2 };
+function sortTiers(skus: VisaSku[]): VisaSku[] {
+  return [...skus].sort((a, b) => (TIER_ORDER[a.tier] ?? 9) - (TIER_ORDER[b.tier] ?? 9));
+}
+function cheapest(skus: VisaSku[]): VisaSku {
+  return skus.reduce((min, s) => (s.price < min.price ? s : min), skus[0]);
+}
+function fastestDays(sku: VisaSku): number {
+  const n = parseInt(sku.processingDays, 10);
+  return Number.isFinite(n) ? n : 99;
+}
+function fastest(skus: VisaSku[]): VisaSku {
+  return skus.reduce((f, s) => (fastestDays(s) < fastestDays(f) ? s : f), skus[0]);
+}
+interface DestGroup { destination: string; skus: VisaSku[] }
+function groupByDestination(skus: VisaSku[]): DestGroup[] {
+  const map = new Map<string, VisaSku[]>();
+  for (const s of skus) { const arr = map.get(s.destination) ?? []; arr.push(s); map.set(s.destination, arr); }
+  return Array.from(map.entries()).map(([destination, group]) => ({ destination, skus: group }));
+}
+function useFullCatalog(): VisaSku[] | null {
+  const [skus, setSkus] = useState<VisaSku[] | null>(null);
+  useEffect(() => { buyerApi<{ skus: VisaSku[] }>('/visa/catalog').then((d) => setSkus(d.skus)).catch(() => setSkus([])); }, []);
+  return skus;
+}
+
 const STATUS_COLORS: Record<string, { bg: string; text: string; dot: string; label: string }> = {
   created:    { bg: '#F1F5F9', text: '#334155', dot: '#64748B', label: 'Draft' },
   paid:       { bg: '#E0F2FE', text: '#075985', dot: '#0EA5E9', label: 'Paid — awaiting assignment' },
@@ -71,73 +100,396 @@ function StatusPill({ status }: { status: string }) {
   );
 }
 
-// ─── Search / landing (public) ────────────────────────────────────────────────
+function DestinationCard({ destination, skus, onClick }: { destination: string; skus: VisaSku[]; onClick: () => void }) {
+  const cheap = cheapest(skus);
+  const fast = fastest(skus);
+  return (
+    <button className="visa-dest-card" onClick={onClick}>
+      <span className="visa-dest-icon"><Plane size={20} color="#1A56DB" /></span>
+      <strong>{destination} e-Visa</strong>
+      <p style={muted}>{cheap.stayDays}-day stay · {skus.length} tier{skus.length === 1 ? '' : 's'} available</p>
+      {fastestDays(fast) <= 1 ? (
+        <span className="visa-badge"><Zap size={11} /> Get it in 1 day</span>
+      ) : (
+        <span className="visa-badge"><Clock size={11} /> {fast.processingDays} days</span>
+      )}
+      <div className="visa-dest-meta">
+        <span style={muted}>From</span>
+        <span className="visa-dest-price">{cheap.currency} {cheap.price}</span>
+      </div>
+    </button>
+  );
+}
+
+// ─── Home / search (public) ───────────────────────────────────────────────────
 
 export function VisaSearchPage() {
-  const [params, setParams] = useSearchParams();
-  const [nationality, setNationality] = useState(params.get('nat') ?? 'India');
-  const [destination, setDestination] = useState(params.get('res') ?? 'UAE');
-  const [skus, setSkus] = useState<VisaSku[] | null>(null);
-  const [error, setError] = useState('');
   const navigate = useNavigate();
+  const catalog = useFullCatalog();
+  const nationalities = useMemo(() => Array.from(new Set((catalog ?? []).map((s) => s.nationality))), [catalog]);
+  const destinations = useMemo(() => Array.from(new Set((catalog ?? []).map((s) => s.destination))), [catalog]);
+  const [nationality, setNationality] = useState('');
+  const [destination, setDestination] = useState('');
 
-  async function search() {
-    setError('');
-    setParams({ nat: nationality, res: destination });
-    try {
-      const data = await buyerApi<{ skus: VisaSku[] }>(`/visa/catalog?nationality=${encodeURIComponent(nationality)}&destination=${encodeURIComponent(destination)}`);
-      setSkus(data.skus);
-    } catch (e) { setError((e as Error).message); }
+  useEffect(() => {
+    if (!nationality && nationalities.length) setNationality(nationalities[0]);
+  }, [nationalities]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function search() {
+    if (!nationality) return;
+    if (destination) navigate(`/visa/destination?nat=${encodeURIComponent(nationality)}&dest=${encodeURIComponent(destination)}`);
+    else navigate(`/visa/results?nat=${encodeURIComponent(nationality)}`);
   }
-  useEffect(() => { void search(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const popular = useMemo(
+    () => groupByDestination((catalog ?? []).filter((s) => !nationality || s.nationality === nationality)),
+    [catalog, nationality],
+  );
 
   return (
-    <section className="page" style={{ maxWidth: 820, margin: '0 auto' }}>
-      <div className="page-title">
-        <div><p>Visa marketplace</p><h1>Find your visa</h1></div>
+    <section className="page" style={{ maxWidth: 1040, margin: '0 auto' }}>
+      <div className="visa-hero">
+        <p className="visa-hero-eyebrow"><Plane size={13} /> Visa marketplace</p>
+        <h1>Travel visas, handled end to end.</h1>
+        <p>Pick your nationality and destination, choose a processing speed, and upload your documents — our vetted vendor partners take it from there and you get your visa by email.</p>
       </div>
-      <p style={muted}>Pick your nationality and destination to see available visa products, prices and processing times.</p>
 
-      <div className="settings-card" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'end', marginTop: 16 }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, fontWeight: 600, color: '#334155' }}>
-          Nationality
-          <input value={nationality} onChange={(e) => setNationality(e.target.value)} placeholder="e.g. India" style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, fontWeight: 600, color: '#334155' }}>
-          Destination
-          <input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="e.g. UAE" style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }} />
-        </label>
-        <button className="primary-button" onClick={() => void search()}>Search</button>
+      <div className="visa-search-card">
+        <div className="visa-field">
+          <label htmlFor="visa-nat">Nationality</label>
+          <select id="visa-nat" value={nationality} onChange={(e) => setNationality(e.target.value)}>
+            <option value="">Select nationality</option>
+            {nationalities.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </div>
+        <div className="visa-field">
+          <label htmlFor="visa-dest">Destination</label>
+          <select id="visa-dest" value={destination} onChange={(e) => setDestination(e.target.value)}>
+            <option value="">Any destination</option>
+            {destinations.map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+        </div>
+        <button className="primary-button" disabled={!nationality} onClick={search}><Search size={16} /> Search visas</button>
+      </div>
+
+      <div style={{ marginTop: 48 }}>
+        <div className="page-title" style={{ marginBottom: 16 }}>
+          <div><p>Where you can go</p><h2 style={{ fontSize: 22 }}>Popular destinations</h2></div>
+        </div>
+        {catalog === null && <p style={muted}>Loading destinations…</p>}
+        {catalog !== null && popular.length === 0 && <p style={muted}>No visa products are set up yet — check back soon.</p>}
+        <div className="visa-dest-grid">
+          {popular.map(({ destination: d, skus }) => (
+            <DestinationCard
+              key={d}
+              destination={d}
+              skus={skus}
+              onClick={() => navigate(`/visa/destination?nat=${encodeURIComponent(nationality || skus[0].nationality)}&dest=${encodeURIComponent(d)}`)}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div style={{ marginTop: 48 }}>
+        <div className="page-title" style={{ marginBottom: 20 }}>
+          <div><p>Simple by design</p><h2 style={{ fontSize: 22 }}>How it works</h2></div>
+        </div>
+        <div className="visa-how-grid">
+          {[
+            ['1', 'Check eligibility', 'Pick your nationality and destination to see visa products and prices.'],
+            ['2', 'Choose your tier', 'Standard, Express or Super Express — pick the processing speed you need.'],
+            ['3', 'Apply & upload', 'Fill in traveler details and upload your passport and photo.'],
+            ['4', 'Track & receive', 'Our vendor partners process it with immigration — track status and get your visa by email.'],
+          ].map(([n, title, body]) => (
+            <div key={n} className="visa-how-step">
+              <span className="n">{n}</span>
+              <strong>{title}</strong>
+              <p style={muted}>{body}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <p style={{ ...muted, marginTop: 40, fontSize: 12, textAlign: 'center' }}>Example pricing shown for illustration while this product is set up — final prices are confirmed at checkout.</p>
+    </section>
+  );
+}
+
+// ─── Results (public): every destination available for a nationality ────────────
+
+export function VisaResultsPage() {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const nationality = params.get('nat') ?? '';
+  const [natInput, setNatInput] = useState(nationality);
+  const [skus, setSkus] = useState<VisaSku[] | null>(null);
+  const [error, setError] = useState('');
+  const [sort, setSort] = useState<'recommended' | 'price' | 'speed'>('recommended');
+
+  useEffect(() => { setNatInput(nationality); }, [nationality]);
+
+  useEffect(() => {
+    if (!nationality) return;
+    setError(''); setSkus(null);
+    buyerApi<{ skus: VisaSku[] }>(`/visa/catalog?nationality=${encodeURIComponent(nationality)}`)
+      .then((d) => setSkus(d.skus))
+      .catch((e: Error) => setError(e.message));
+  }, [nationality]);
+
+  if (!nationality) return <Navigate to="/visa" replace />;
+
+  let groups = groupByDestination(skus ?? []);
+  if (sort === 'price') groups = [...groups].sort((a, b) => cheapest(a.skus).price - cheapest(b.skus).price);
+  if (sort === 'speed') groups = [...groups].sort((a, b) => fastestDays(fastest(a.skus)) - fastestDays(fastest(b.skus)));
+
+  return (
+    <section className="page" style={{ maxWidth: 1040, margin: '0 auto' }}>
+      <Link to="/visa" className="back-link"><ArrowLeft size={15} /> New search</Link>
+      <div className="page-title">
+        <div><p>Visa marketplace</p><h1>Visas for {nationality} nationals</h1></div>
+      </div>
+
+      <div className="visa-search-card" style={{ margin: '0 0 20px' }}>
+        <div className="visa-field">
+          <label htmlFor="r-nat">Nationality</label>
+          <input id="r-nat" value={natInput} onChange={(e) => setNatInput(e.target.value)} />
+        </div>
+        <button className="primary-button" onClick={() => setParams({ nat: natInput })} disabled={!natInput}>Update</button>
+      </div>
+
+      <div className="visa-chip-row">
+        {([['recommended', 'Recommended'], ['price', 'Cheapest first'], ['speed', 'Fastest first']] as const).map(([v, label]) => (
+          <button key={v} className={`visa-chip${sort === v ? ' active' : ''}`} onClick={() => setSort(v)}>{label}</button>
+        ))}
       </div>
 
       {error && <div className="form-error" role="alert" style={{ marginTop: 16 }}>{error}</div>}
+      {skus === null && !error && <p style={{ ...muted, marginTop: 20 }}>Searching…</p>}
+      {skus !== null && groups.length === 0 && (
+        <p style={{ ...muted, marginTop: 20 }}>No visa products found for {nationality} nationals yet. <Link to="/visa">Try another search</Link></p>
+      )}
 
-      <div style={{ display: 'grid', gap: 14, marginTop: 20 }}>
-        {skus?.length === 0 && <p style={muted}>No visa products found for that nationality/destination yet.</p>}
-        {skus?.map((sku) => (
-          <article key={sku.skuCode} className="settings-card" style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-            <span style={{ width: 44, height: 44, borderRadius: 12, background: '#EFF6FF', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-              <Plane size={20} color="#1A56DB" />
-            </span>
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <strong style={{ fontSize: 15, color: '#0f172a' }}>{sku.destination} Tourist e-Visa — {sku.tierLabel}</strong>
-              <p style={muted}>{sku.stayDays}-day stay · {sku.validityDays}-day validity · {sku.entryType} entry · processed in {sku.processingDays} day{sku.processingDays === '1' ? '' : 's'}</p>
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 18, fontWeight: 800, color: '#0f172a' }}>{sku.currency} {sku.price}</div>
-              <button className="primary-button" style={{ marginTop: 6 }} onClick={() => navigate(`/visa/apply?sku=${encodeURIComponent(sku.skuCode)}`)}>Apply now</button>
-            </div>
-          </article>
+      <div className="visa-dest-grid" style={{ marginTop: 20 }}>
+        {groups.map(({ destination, skus: g }) => (
+          <DestinationCard
+            key={destination}
+            destination={destination}
+            skus={g}
+            onClick={() => navigate(`/visa/destination?nat=${encodeURIComponent(nationality)}&dest=${encodeURIComponent(destination)}`)}
+          />
         ))}
       </div>
-      <p style={{ ...muted, marginTop: 24, fontSize: 12 }}>Example pricing shown for illustration while this product is set up — final prices are confirmed at checkout.</p>
+    </section>
+  );
+}
+
+// ─── Destination detail (public): tabs + tier selection ─────────────────────────
+
+type DetailTab = 'about' | 'price' | 'documents' | 'how' | 'important' | 'faqs';
+
+export function VisaDestinationPage() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const nationality = params.get('nat') ?? '';
+  const destination = params.get('dest') ?? '';
+  const [skus, setSkus] = useState<VisaSku[] | null>(null);
+  const [error, setError] = useState('');
+  const [tab, setTab] = useState<DetailTab>('about');
+  const [selectedCode, setSelectedCode] = useState('');
+
+  useEffect(() => {
+    if (!nationality || !destination) return;
+    setError(''); setSkus(null);
+    buyerApi<{ skus: VisaSku[] }>(`/visa/catalog?nationality=${encodeURIComponent(nationality)}&destination=${encodeURIComponent(destination)}`)
+      .then((d) => { setSkus(d.skus); setSelectedCode(sortTiers(d.skus)[0]?.skuCode ?? ''); })
+      .catch((e: Error) => setError(e.message));
+  }, [nationality, destination]);
+
+  if (!nationality || !destination) return <Navigate to="/visa" replace />;
+
+  const tiers = sortTiers(skus ?? []);
+  const selected = tiers.find((s) => s.skuCode === selectedCode) ?? tiers[0];
+
+  const tabs: Array<[DetailTab, string]> = [
+    ['about', 'About visa'], ['price', "What's in the price"], ['documents', 'Documents'],
+    ['how', 'How to apply'], ['important', 'Important things'], ['faqs', 'FAQs'],
+  ];
+
+  return (
+    <section className="page" style={{ maxWidth: 1040, margin: '0 auto' }}>
+      <Link to={`/visa/results?nat=${encodeURIComponent(nationality)}`} className="back-link"><ArrowLeft size={15} /> Back to results</Link>
+      <div className="page-title">
+        <div><p>Visa marketplace</p><h1>{destination} e-Visa</h1></div>
+      </div>
+      <p style={{ ...muted, marginTop: -16, marginBottom: 20 }}>For {nationality} nationals · valid across {destination}</p>
+
+      {error && <div className="form-error" role="alert">{error}</div>}
+      {skus === null && !error && <p style={muted}>Loading…</p>}
+      {skus !== null && tiers.length === 0 && (
+        <p style={muted}>No visa product is set up for {nationality} nationals travelling to {destination} yet.</p>
+      )}
+
+      {selected && (
+        <div className="visa-detail-grid">
+          <div>
+            <div className="visa-tabs">
+              {tabs.map(([key, label]) => (
+                <button key={key} className={`visa-tab${tab === key ? ' active' : ''}`} onClick={() => setTab(key)}>{label}</button>
+              ))}
+            </div>
+
+            {tab === 'about' && (
+              <div style={{ display: 'grid', gap: 16 }}>
+                <p style={muted}>
+                  Apply for your {destination} e-Visa online — upload your passport and photo, pick a processing
+                  speed, and pay securely. Once your payment is confirmed, one of our vetted vendor partners
+                  submits your application to {destination} immigration and manages it through to issuance.
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
+                  {([
+                    ['Processing time', `${selected.processingDays} day${selected.processingDays === '1' ? '' : 's'}`],
+                    ['Price from', `${tiers[0].currency} ${tiers[0].price}`],
+                    ['Validity', `${selected.validityDays} days`],
+                    ['Stay duration', `${selected.stayDays} days`],
+                    ['Entry type', selected.entryType === 'single' ? 'Single entry' : 'Multiple entry'],
+                  ] as const).map(([k, v]) => (
+                    <div key={k} className="settings-card" style={{ padding: 12 }}>
+                      <p style={{ ...muted, fontSize: 11, textTransform: 'uppercase', fontWeight: 700, margin: '0 0 4px' }}>{k}</p>
+                      <strong style={{ fontSize: 15, color: '#0f172a' }}>{v}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tab === 'price' && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                {([
+                  ['Government visa fee', "The official fee charged by the destination's immigration authority."],
+                  ['Service fee', 'Covers application review, submission and handling by our vendor partner.'],
+                  ['Application tracking', 'Stay updated on progress from your account and by email.'],
+                  ['Support', 'Our team is reachable if anything needs attention before submission.'],
+                ] as const).map(([k, v]) => (
+                  <div key={k} className="settings-card" style={{ padding: 14 }}>
+                    <strong style={{ fontSize: 14, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <CheckCircle2 size={14} color="#10B981" />{k}
+                    </strong>
+                    <p style={{ ...muted, marginTop: 6 }}>{v}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {tab === 'documents' && (
+              <div style={{ display: 'grid', gap: 10 }}>
+                <p style={muted}>For {nationality} nationals applying for a {destination} e-Visa, you'll need:</p>
+                {['First page of passport', 'Last page of passport (if applicable)', 'A passport-style photograph'].map((d) => (
+                  <div key={d} className="activity-row">
+                    <FileText size={16} color="#1A56DB" />
+                    <span>{d}</span>
+                  </div>
+                ))}
+                <p style={{ ...muted, fontSize: 12 }}>Visa rules and required documents are set by each government and can change without notice — we confirm the final requirements during your application.</p>
+              </div>
+            )}
+
+            {tab === 'how' && (
+              <div className="visa-how-grid">
+                {[
+                  ['1', 'Choose your tier', 'Pick Standard, Express or Super Express based on how soon you need it.'],
+                  ['2', 'Apply & upload', 'Enter traveler details and upload your passport and photo.'],
+                  ['3', 'Pay securely', 'Pay the full price shown — no surprise fees at checkout.'],
+                  ['4', 'Get your visa', 'Track status in your account and receive the issued visa by email.'],
+                ].map(([n, title, body]) => (
+                  <div key={n} className="visa-how-step">
+                    <span className="n">{n}</span><strong>{title}</strong><p style={muted}>{body}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {tab === 'important' && (
+              <div style={{ display: 'grid', gap: 10 }}>
+                {[
+                  "Visa approval is solely at the discretion of the destination's immigration authority — we do not guarantee approval of any application.",
+                  'Visa fees are non-refundable once an application has been submitted to immigration, regardless of approval, delay or rejection.',
+                  "Immigration may request additional documents at any stage — we'll contact you if that happens.",
+                  'Processing times shown are estimates based on typical cases, not guarantees.',
+                ].map((t) => (
+                  <div key={t} className="activity-row">
+                    <ShieldCheck size={16} color="#1A56DB" />
+                    <span style={{ fontSize: 13.5 }}>{t}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {tab === 'faqs' && (
+              <div style={{ display: 'grid', gap: 14 }}>
+                {([
+                  ['How long does it take to get my visa?', 'Most e-Visas are approved within the processing window shown for your chosen tier. Your My Applications page shows live status from submission to issuance.'],
+                  ['Which documents do I need to upload?', "Typically a passport bio page and a passport-style photo. The application shows exactly what's needed for your nationality and destination."],
+                  ['Can I track my application status?', "Yes — your account's My Applications page shows real-time status, from payment through to a vendor partner processing and issuing your visa."],
+                  ['What happens if my visa is rejected?', 'If immigration rejects an application, our team will reach out with next steps.'],
+                ] as const).map(([q, a]) => (
+                  <div key={q}>
+                    <strong style={{ fontSize: 14, color: '#0f172a' }}>{q}</strong>
+                    <p style={muted}>{a}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <aside className="visa-summary-card">
+            <p style={{ ...muted, fontSize: 12, margin: 0 }}>Select a processing tier</p>
+            <div style={{ display: 'grid', gap: 10 }}>
+              {tiers.map((t) => (
+                <button key={t.skuCode} className={`visa-tier-card${t.skuCode === selectedCode ? ' selected' : ''}`} onClick={() => setSelectedCode(t.skuCode)}>
+                  <span>
+                    <strong>{t.tierLabel}</strong>
+                    <span className="proc">Get in {t.processingDays} day{t.processingDays === '1' ? '' : 's'}</span>
+                  </span>
+                  <span className="price">{t.currency} {t.price}</span>
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#334155' }}>
+              <Users size={15} /> 1 traveler
+            </div>
+            <button className="primary-button" style={{ width: '100%' }} onClick={() => navigate(`/visa/apply?sku=${encodeURIComponent(selectedCode)}`)}>
+              Apply now with {selected.currency} {selected.price}
+            </button>
+            <p style={{ ...muted, fontSize: 11.5, textAlign: 'center', margin: 0 }}>The price shown is what you pay — no hidden fees at checkout.</p>
+          </aside>
+        </div>
+      )}
     </section>
   );
 }
 
 // ─── Application wizard (requires the buyer's normal sign-in — rendered inside the authenticated app) ───
 
-type WizardStep = 1 | 2 | 3;
+type WizardStep = 1 | 2 | 3 | 4;
+const WIZARD_STEPS: Array<[WizardStep, string]> = [
+  [1, 'Traveler & passport'], [2, 'Photo & documents'], [3, 'Review'], [4, 'Payment'],
+];
+
+function WizardStepper({ step }: { step: WizardStep }) {
+  return (
+    <div className="visa-steps">
+      {WIZARD_STEPS.map(([n, label], i) => (
+        <Fragment key={n}>
+          <div className={`visa-step${step === n ? ' active' : ''}${step > n ? ' done' : ''}`}>
+            <span className="visa-step-circle">{step > n ? <CheckCircle2 size={15} /> : n}</span>
+            <span className="visa-step-label">{label}</span>
+          </div>
+          {i < WIZARD_STEPS.length - 1 && <div className={`visa-step-line${step > n ? ' done' : ''}`} />}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
 
 export function VisaApplicationWizard() {
   const [params] = useSearchParams();
@@ -145,20 +497,27 @@ export function VisaApplicationWizard() {
   const navigate = useNavigate();
   const [step, setStep] = useState<WizardStep>(1);
   const [orderId, setOrderId] = useState<string | null>(null);
+  const [sku, setSku] = useState<VisaSku | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [traveler, setTraveler] = useState({ name: '', dateOfBirth: '', passportNumber: '', nationality: '' });
   const [passportFile, setPassportFile] = useState<File | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [supportingFiles, setSupportingFiles] = useState<File[]>([]);
   const [passportAnalysis, setPassportAnalysis] = useState<{ score: number; findings: Array<{ id: string; title: string; description: string; severity: string }> } | null>(null);
   const [payNote, setPayNote] = useState('');
   const [paymentInfo, setPaymentInfo] = useState<{ method: 'bank_transfer' | 'razorpay'; bankTransfer: { bankName: string | null; accountName: string | null; accountNumber: string | null; ifscOrSwift: string | null; configured: boolean } } | null>(null);
 
-  if (!skuCode) return <Navigate to="/visa" replace />;
+  useEffect(() => {
+    if (!skuCode) return;
+    buyerApi<{ skus: VisaSku[] }>('/visa/catalog').then((d) => setSku(d.skus.find((s) => s.skuCode === skuCode) ?? null)).catch(() => setSku(null));
+  }, [skuCode]);
 
   useEffect(() => {
-    if (step === 3) buyerApi<typeof paymentInfo>('/visa/payment-info').then(setPaymentInfo).catch(() => setPaymentInfo(null));
+    if (step === 4) buyerApi<typeof paymentInfo>('/visa/payment-info').then(setPaymentInfo).catch(() => setPaymentInfo(null));
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!skuCode) return <Navigate to="/visa" replace />;
 
   async function submitStep1() {
     if (!traveler.name || !traveler.dateOfBirth || !traveler.passportNumber || !traveler.nationality) {
@@ -186,6 +545,10 @@ export function VisaApplicationWizard() {
       if (photoFile) {
         const imageBase64 = await fileToBase64(photoFile);
         await buyerApi(`/visa/orders/${orderId}/documents`, { body: { kind: 'photo', fileName: photoFile.name, mimeType: photoFile.type || 'image/jpeg', imageBase64 } });
+      }
+      for (const f of supportingFiles) {
+        const imageBase64 = await fileToBase64(f);
+        await buyerApi(`/visa/orders/${orderId}/documents`, { body: { kind: 'supporting', fileName: f.name, mimeType: f.type || 'application/pdf', imageBase64 } });
       }
       setStep(3);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -228,69 +591,121 @@ export function VisaApplicationWizard() {
   }
 
   return (
-    <section className="page" style={{ maxWidth: 680, margin: '0 auto' }}>
-      <div className="page-title"><div><p>Visa marketplace</p><h1>Apply — step {step} of 3</h1></div></div>
-
+    <section className="page" style={{ maxWidth: 920, margin: '0 auto' }}>
+      <div className="page-title"><div><p>Visa marketplace</p><h1>Apply for your visa</h1></div></div>
+      <WizardStepper step={step} />
       {error && <div className="form-error" role="alert">{error}</div>}
 
-      {step === 1 && (
-        <div className="settings-card" style={{ display: 'grid', gap: 12 }}>
-          <strong>Traveler details</strong>
-          <input placeholder="Full name (as on passport)" value={traveler.name} onChange={(e) => setTraveler({ ...traveler, name: e.target.value })} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }} />
-          <input type="date" placeholder="Date of birth" value={traveler.dateOfBirth} onChange={(e) => setTraveler({ ...traveler, dateOfBirth: e.target.value })} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }} />
-          <input placeholder="Passport number" value={traveler.passportNumber} onChange={(e) => setTraveler({ ...traveler, passportNumber: e.target.value })} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }} />
-          <input placeholder="Nationality" value={traveler.nationality} onChange={(e) => setTraveler({ ...traveler, nationality: e.target.value })} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }} />
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px dashed #cbd5e1', borderRadius: 10, padding: 14, cursor: 'pointer' }}>
-            <Upload size={18} color="#1A56DB" />
-            <span>{passportFile ? passportFile.name : 'Upload a photo of your passport'}</span>
-            <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic" style={{ display: 'none' }} onChange={(e) => setPassportFile(e.target.files?.[0] ?? null)} />
-          </label>
-          {passportAnalysis && (
-            <p style={{ ...muted, fontSize: 12 }}>Automated check: {passportAnalysis.score}/100 — not a decision, just a quick completeness check.</p>
-          )}
-          <button className="primary-button" disabled={busy} onClick={() => void submitStep1()}>{busy ? 'Saving…' : 'Next'}</button>
-        </div>
-      )}
-
-      {step === 2 && (
-        <div className="settings-card" style={{ display: 'grid', gap: 12 }}>
-          <strong>Photo</strong>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px dashed #cbd5e1', borderRadius: 10, padding: 14, cursor: 'pointer' }}>
-            <Upload size={18} color="#1A56DB" />
-            <span>{photoFile ? photoFile.name : 'Upload a passport-style photo'}</span>
-            <input type="file" accept="image/jpeg,image/png" style={{ display: 'none' }} onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)} />
-          </label>
-          <button className="primary-button" disabled={busy} onClick={() => void submitStep2()}>{busy ? 'Saving…' : 'Next'}</button>
-        </div>
-      )}
-
-      {step === 3 && (
-        <div className="settings-card" style={{ display: 'grid', gap: 12 }}>
-          <strong>Review and pay</strong>
-          <p style={muted}>{traveler.name} · {traveler.nationality} · passport {traveler.passportNumber}</p>
-          {payNote && <p style={{ ...muted, color: '#92400E' }}>{payNote}</p>}
-
-          {paymentInfo?.method === 'razorpay' ? (
-            <button className="primary-button" disabled={busy} onClick={() => void pay()}>{busy ? 'Opening payment…' : 'Pay and submit'}</button>
-          ) : (
-            <div style={{ border: '1px dashed #cbd5e1', borderRadius: 10, padding: 14 }}>
-              <strong style={{ fontSize: 13 }}>Pay by bank transfer</strong>
-              {paymentInfo?.bankTransfer.configured ? (
-                <p style={{ ...muted, fontSize: 13, marginTop: 6 }}>
-                  {paymentInfo.bankTransfer.bankName} · {paymentInfo.bankTransfer.accountName}<br />
-                  Account: {paymentInfo.bankTransfer.accountNumber} · {paymentInfo.bankTransfer.ifscOrSwift}<br />
-                  Use order reference <strong>{orderId}</strong> so we can match your transfer. We'll confirm receipt and move your application forward.
-                </p>
-              ) : (
-                <p style={{ ...muted, fontSize: 13, marginTop: 6 }}>Bank transfer details are being finalized — our team will reach out with payment instructions for order <strong>{orderId}</strong>.</p>
+      <div className="visa-detail-grid">
+        <div>
+          {step === 1 && (
+            <div className="settings-card" style={{ display: 'grid', gap: 12 }}>
+              <strong>Traveler details</strong>
+              <input placeholder="Full name (as on passport)" value={traveler.name} onChange={(e) => setTraveler({ ...traveler, name: e.target.value })} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }} />
+              <input type="date" placeholder="Date of birth" value={traveler.dateOfBirth} onChange={(e) => setTraveler({ ...traveler, dateOfBirth: e.target.value })} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }} />
+              <input placeholder="Passport number" value={traveler.passportNumber} onChange={(e) => setTraveler({ ...traveler, passportNumber: e.target.value })} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }} />
+              <input placeholder="Nationality" value={traveler.nationality} onChange={(e) => setTraveler({ ...traveler, nationality: e.target.value })} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }} />
+              <label className={`visa-upload-box${passportFile ? ' filled' : ''}`}>
+                <Upload size={18} color={passportFile ? '#10B981' : '#1A56DB'} />
+                <span>{passportFile ? passportFile.name : 'Upload a photo of your passport'}</span>
+                <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic" style={{ display: 'none' }} onChange={(e) => setPassportFile(e.target.files?.[0] ?? null)} />
+              </label>
+              {passportAnalysis && (
+                <p style={{ ...muted, fontSize: 12 }}>Automated check: {passportAnalysis.score}/100 — not a decision, just a quick completeness check.</p>
               )}
+              <button className="primary-button" disabled={busy} onClick={() => void submitStep1()}>{busy ? 'Saving…' : 'Next'}</button>
             </div>
           )}
-          <button onClick={() => navigate('/visa/orders')} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: 13 }}>
-            {paymentInfo?.method === 'razorpay' ? 'Finish later — go to My Applications' : "I've made the transfer — go to My Applications"}
-          </button>
+
+          {step === 2 && (
+            <div className="settings-card" style={{ display: 'grid', gap: 12 }}>
+              <strong>Photo & supporting documents</strong>
+              <label className={`visa-upload-box${photoFile ? ' filled' : ''}`}>
+                <Upload size={18} color={photoFile ? '#10B981' : '#1A56DB'} />
+                <span>{photoFile ? photoFile.name : 'Upload a passport-style photo'}</span>
+                <input type="file" accept="image/jpeg,image/png" style={{ display: 'none' }} onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)} />
+              </label>
+              <label className={`visa-upload-box${supportingFiles.length ? ' filled' : ''}`}>
+                <FileText size={18} color={supportingFiles.length ? '#10B981' : '#1A56DB'} />
+                <span>{supportingFiles.length ? `${supportingFiles.length} file(s) selected` : 'Optional: supporting documents (hotel booking, itinerary…)'}</span>
+                <input type="file" multiple accept="application/pdf,image/jpeg,image/png" style={{ display: 'none' }} onChange={(e) => setSupportingFiles(Array.from(e.target.files ?? []))} />
+              </label>
+              <button className="primary-button" disabled={busy} onClick={() => void submitStep2()}>{busy ? 'Saving…' : 'Next'}</button>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="settings-card" style={{ display: 'grid', gap: 14 }}>
+              <strong>Review your application</strong>
+              <div style={{ display: 'grid', gap: 6, fontSize: 14, color: '#334155' }}>
+                <div><strong style={{ color: '#0f172a' }}>{traveler.name}</strong></div>
+                <div>Date of birth: {traveler.dateOfBirth}</div>
+                <div>Passport number: {traveler.passportNumber}</div>
+                <div>Nationality: {traveler.nationality}</div>
+              </div>
+              <div style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {passportFile ? <CheckCircle2 size={15} color="#10B981" /> : <XCircle size={15} color="#CBD5E1" />} Passport {passportFile ? `— ${passportFile.name}` : 'not uploaded'}
+                </span>
+                <span style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {photoFile ? <CheckCircle2 size={15} color="#10B981" /> : <XCircle size={15} color="#CBD5E1" />} Photo {photoFile ? `— ${photoFile.name}` : 'not uploaded'}
+                </span>
+                {supportingFiles.length > 0 && <span style={{ fontSize: 13 }}>{supportingFiles.length} supporting document{supportingFiles.length === 1 ? '' : 's'} uploaded</span>}
+              </div>
+              {passportAnalysis && <p style={{ ...muted, fontSize: 12 }}>Automated passport check: {passportAnalysis.score}/100 — informational only.</p>}
+              <button className="primary-button" onClick={() => setStep(4)}>Continue to payment</button>
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="settings-card" style={{ display: 'grid', gap: 12 }}>
+              <strong>Pay and submit</strong>
+              <p style={muted}>{traveler.name} · {traveler.nationality} · passport {traveler.passportNumber}</p>
+              {payNote && <p style={{ ...muted, color: '#92400E' }}>{payNote}</p>}
+
+              {paymentInfo?.method === 'razorpay' ? (
+                <button className="primary-button" disabled={busy} onClick={() => void pay()}>{busy ? 'Opening payment…' : 'Pay and submit'}</button>
+              ) : (
+                <div style={{ border: '1px dashed #cbd5e1', borderRadius: 10, padding: 14 }}>
+                  <strong style={{ fontSize: 13 }}>Pay by bank transfer</strong>
+                  {paymentInfo?.bankTransfer.configured ? (
+                    <p style={{ ...muted, fontSize: 13, marginTop: 6 }}>
+                      {paymentInfo.bankTransfer.bankName} · {paymentInfo.bankTransfer.accountName}<br />
+                      Account: {paymentInfo.bankTransfer.accountNumber} · {paymentInfo.bankTransfer.ifscOrSwift}<br />
+                      Use order reference <strong>{orderId}</strong> so we can match your transfer. We'll confirm receipt and move your application forward.
+                    </p>
+                  ) : (
+                    <p style={{ ...muted, fontSize: 13, marginTop: 6 }}>Bank transfer details are being finalized — our team will reach out with payment instructions for order <strong>{orderId}</strong>.</p>
+                  )}
+                </div>
+              )}
+              <button onClick={() => navigate('/visa/orders')} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: 13 }}>
+                {paymentInfo?.method === 'razorpay' ? 'Finish later — go to My Applications' : "I've made the transfer — go to My Applications"}
+              </button>
+            </div>
+          )}
         </div>
-      )}
+
+        <aside className="visa-summary-card">
+          {sku ? (
+            <>
+              <div>
+                <p style={{ ...muted, fontSize: 12, margin: '0 0 4px' }}>{sku.destination} e-Visa · {sku.tierLabel}</p>
+                <strong style={{ fontSize: 22, color: '#0f172a' }}>{sku.currency} {sku.price}</strong>
+              </div>
+              <div style={{ display: 'grid', gap: 6, fontSize: 13, color: '#334155' }}>
+                <span>Processing: {sku.processingDays} day{sku.processingDays === '1' ? '' : 's'}</span>
+                <span>Stay: {sku.stayDays} days · Validity: {sku.validityDays} days</span>
+                <span>{sku.entryType === 'single' ? 'Single entry' : 'Multiple entry'}</span>
+              </div>
+            </>
+          ) : <p style={muted}>Loading visa details…</p>}
+          <p style={{ ...muted, fontSize: 11.5, margin: 0 }}>
+            <ShieldCheck size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+            Your documents are encrypted and only shared with the vendor assigned to your order.
+          </p>
+        </aside>
+      </div>
     </section>
   );
 }

@@ -51,7 +51,7 @@ import { DOC_GUIDES, HOW_TO_SECTIONS } from './guides';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { B2BChatPage, B2BDashboardPage, B2BFaqPage, B2BProfilePage, B2BStatusPage, BusinessRegisterPage, BusinessSignInPage, SupplyPage } from './b2b/B2BPages';
-import { AdminVisaPage, VendorDashboardPage, VendorSignInPage, VisaApplicationWizard, VisaOrdersPage, VisaSearchPage } from './visa/VisaPages';
+import { AdminVisaPage, VendorDashboardPage, VendorSignInPage, VisaApplicationWizard, VisaDestinationPage, VisaOrdersPage, VisaResultsPage, VisaSearchPage } from './visa/VisaPages';
 import LandingPage from './LandingPage';
 import { BlogIndexPage, BlogPostPage, POSTS } from './Blog';
 import type { AuditResult, AuthSessionResponse, ChatResponse, Requirement, RequirementsResponse, VisaApplication } from '@visaiq/contracts';
@@ -187,6 +187,7 @@ export function App() {
     '/privacy', '/terms', '/dmca', '/pricing', '/help', '/partners',
     '/visa-calculator', '/bank-balance', '/embassy-finder',
     '/country-comparison', '/visa-waiver', '/rejection-analyzer', '/visa',
+    '/visa/results', '/visa/destination',
   ];
   const [session, setSession] = useStoredSession();
   const [showNotifs, setShowNotifs] = useState(false);
@@ -216,7 +217,7 @@ export function App() {
   }
 
   if (!session) {
-    return <Navigate to={`/auth${demoParam ? `?demo=${demoParam}` : ''}`} replace state={{ from: location.pathname }} />;
+    return <Navigate to={`/auth${demoParam ? `?demo=${demoParam}` : ''}`} replace state={{ from: location.pathname + location.search }} />;
   }
 
   return (
@@ -670,7 +671,9 @@ function PublicSite() {
       <Route path="/business/profile" element={<B2BProfilePage />} />
       <Route path="/business/sign-in" element={<BusinessSignInPage />} />
       <Route path="/business/register" element={<BusinessRegisterPage />} />
-      <Route path="/visa" element={<VisaSearchPage />} />
+      <Route path="/visa" element={<PublicPage><VisaSearchPage /></PublicPage>} />
+      <Route path="/visa/results" element={<PublicPage><VisaResultsPage /></PublicPage>} />
+      <Route path="/visa/destination" element={<PublicPage><VisaDestinationPage /></PublicPage>} />
       <Route path="/vendor" element={<VendorSignInPage />} />
       <Route path="/vendor/orders" element={<VendorDashboardPage />} />
       <Route path="/pricing" element={<PublicPage><PricingPage /></PublicPage>} />

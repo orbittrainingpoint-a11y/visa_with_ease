@@ -38,6 +38,8 @@ export interface VisaSku {
   price: number;
   currency: string;
   documents: string[];
+  howToApply: string[];
+  importantThings: string[];
   imageUrl: string;          // card-sized photo
   imageUrlLarge: string;     // hero-banner-sized photo
 }
@@ -80,13 +82,13 @@ interface DestinationProfile {
   };
 }
 
+interface CategoryContent {
+  documents: string[];
+  howToApply: string[];
+  importantThings: string[];
+}
+
 const TOURIST_DOCS = ['First page of passport', 'Last page of passport (if applicable)', 'A passport-style photograph'];
-const BUSINESS_DOCS = [
-  ...TOURIST_DOCS,
-  'Invitation letter from the host company',
-  "Applicant's company ID or business registration",
-  'Cover letter stating the purpose of travel',
-];
 const STUDENT_DOCS = [
   'First page of passport',
   'A passport-style photograph',
@@ -95,6 +97,542 @@ const STUDENT_DOCS = [
   'Academic transcripts',
   'English proficiency test result (IELTS/TOEFL), where required',
 ];
+
+// Real, destination-specific tourist-visa content for an Indian passport holder — researched
+// against official e-visa/immigration portals, embassy and VFS checklists, and reputable
+// visa-information sources (not every figure below could be checked against a primary source;
+// where something is genuinely disputed between sources, that uncertainty is called out directly
+// in "important things" rather than presented as settled fact). Business and student content is
+// derived from this by contentFor() below, not duplicated per destination — see its comment.
+const TOURIST_CONTENT: Record<string, CategoryContent> = {
+  AE: {
+    documents: [
+      'Passport valid at least 6 months from the arrival date, with 2 blank pages',
+      'Two recent passport-size photos on a white background',
+      'Confirmed return or onward flight ticket',
+    ],
+    howToApply: [
+      'Apply through an authorized e-visa channel, registered travel agent, or airline portal',
+      'Upload your passport and photo, then pay the government fee online',
+      "The e-visa is emailed to you, usually within the tier's stated processing window",
+    ],
+    importantThings: [
+      'Carry both a printed and a digital copy of the e-visa alongside your passport',
+      'Incomplete or incorrect submissions are a common cause of rejection, and the fee is not refunded',
+      'Apply at least 2-4 weeks before travel for standard processing',
+    ],
+  },
+  SA: {
+    documents: [
+      'Passport valid at least 6 months with 2 blank pages',
+      'A recent passport-style photo',
+      'Confirmed travel itinerary and hotel reservation',
+      'Bank statement showing sufficient funds',
+    ],
+    howToApply: [
+      'If you hold a valid US, UK, or Schengen visa with an entry stamp: apply online, upload documents, and pay the fee — approval is usually emailed within a few days',
+      'If not: apply for a regular visit visa through the Saudi Embassy or Consulate in India instead, which is a slower, non-instant process',
+    ],
+    importantThings: [
+      "Direct e-visa eligibility is generally limited to applicants who already hold a valid US, UK, or Schengen visa with an entry stamp — most first-time Indian applicants won't qualify for the instant e-visa route",
+      'Without one of those visas, you typically need a regular visit visa through the embassy/consulate, which takes longer and is not self-serve online',
+      'A tourist visa permits Umrah but not Hajj, which has its own separate process',
+    ],
+  },
+  QA: {
+    documents: [
+      'Passport valid at least 6 months from arrival',
+      'Recent passport-size photo on a white background',
+      'Proof of accommodation (hotel booking)',
+      'Proof of funds (bank statement) and a return ticket',
+    ],
+    howToApply: [
+      'Many Indian nationals qualify for visa-free entry or visa-on-arrival for short tourist stays — check current eligibility first',
+      'If pre-approval is needed, register on the official Hayya platform, upload documents, and pay the fee',
+      'Approval is typically emailed within 3-7 business days',
+    ],
+    importantThings: [
+      'Confirm current visa-free/visa-on-arrival eligibility before assuming pre-approval is required — rules for Indian nationals have changed in recent years',
+      'Carry both digital and printed copies of any approval',
+    ],
+  },
+  OM: {
+    documents: [
+      'Passport valid at least 6 months beyond entry',
+      'Scanned passport bio page and a recent photo',
+      'Confirmed travel itinerary',
+      'Bank statements (last 3-6 months) showing sufficient funds',
+    ],
+    howToApply: [
+      'Apply online via the official Oman e-visa portal',
+      'Create an account, complete the form, upload documents and photo, then pay the fee',
+      'Approval arrives by email — print it to carry with your passport, and track the application online with your passport number',
+    ],
+    importantThings: [
+      'Visa-on-arrival is no longer available for Indian nationals, so the e-visa must be arranged before travel',
+      'Applications are online-only — the embassy does not accept physical/paper tourist visa applications',
+    ],
+  },
+  BH: {
+    documents: [
+      'Passport valid at least 6 months',
+      'Passport-size photo',
+      'Return flight ticket and proof of accommodation',
+      'Bank statement showing sufficient funds',
+    ],
+    howToApply: [
+      'Complete the application on the official Bahrain eVisa portal',
+      'Upload documents and pay the fee by card',
+      'The eVisa is emailed once approved, typically within 3-5 business days (minimum around 72 hours) — apply at least two weeks before departure',
+    ],
+    importantThings: [
+      'There is no visa-free entry for Indian nationals — a visa is mandatory',
+      'Travelers who already hold a valid Schengen/US visa or US green card may instead qualify for visa-on-arrival',
+      'Keep both digital and printed copies of the approval',
+    ],
+  },
+  TR: {
+    documents: [
+      'Passport valid at least 180 days beyond the intended stay',
+      'Two recent 2.5x2.5cm white-background photos',
+      'Travel/medical insurance (minimum EUR 30,000 coverage is commonly required)',
+      'Confirmed itinerary or return ticket',
+    ],
+    howToApply: [
+      'Complete the online e-visa form, upload documents, and complete identity/security verification',
+      'Pay the fee online — approval is typically emailed within 4-10 business days',
+      'Some applicants are instead routed to a sticker visa processed through a visa application center rather than the pure e-visa',
+    ],
+    importantThings: [
+      'There is no visa-on-arrival for Indian citizens — the visa must be secured before departure',
+      'Exact permitted stay length and multi-entry validity are decided case-by-case by the issuing consulate',
+      'Transiting Istanbul airport onward may separately require an e-Transit visa',
+    ],
+  },
+  EU: {
+    documents: [
+      'Passport valid at least 3 months beyond the trip, with 2 blank pages, plus any previous passports showing prior Schengen visas',
+      'One recent 5x3.5cm color photo on a white background',
+      'Travel medical insurance covering the whole Schengen area, minimum EUR 30,000, for the full trip duration',
+      'Confirmed round-trip flight itinerary and accommodation bookings for every night of the stay',
+      'Last 3-6 months of bank statements, income tax returns, and an employer NOC/leave letter (or business proof if self-employed)',
+      'An invitation letter if staying with family or friends',
+    ],
+    howToApply: [
+      'Apply at the Visa Application Centre for the country that is your main destination (or first entry point if time is split evenly), ideally 15+ days before travel and no more than 6 months ahead',
+      'Complete the online application form and pay the visa fee plus the centre’s service fee',
+      'Book and attend an in-person biometrics appointment (fingerprints are reusable for 59 months from a prior Schengen application)',
+      'Submit your documents in person — they are not accepted by email or fax',
+      'Track the application online, then collect your passport in person or by courier',
+    ],
+    importantThings: [
+      'The 90/180-day rule applies: no more than 90 days in the Schengen area within any rolling 180-day period',
+      'Apply through the consulate of the country you’ll spend the most nights in, not any Schengen country of convenience',
+      'The visa fee is non-refundable even if the application is rejected',
+      'First-time applicants are typically issued a single or double-entry visa; frequent, visa-compliant travelers may later get multi-entry visas valid up to 5 years',
+      'Processing is commonly around 15 business days but can extend to 30-45 days in peak season',
+    ],
+  },
+  GB: {
+    documents: [
+      'Valid passport (and all previous passports) with at least one blank page',
+      'A recent digital photo meeting UK photo specifications, uploaded during the online application',
+      'Bank statements and payslips/income tax returns showing sufficient funds',
+      'Proof of accommodation and a day-by-day travel itinerary',
+      'Proof of ties to India: an employer leave-approval letter, property documents, or business registration if self-employed',
+    ],
+    howToApply: [
+      'Apply online at the UK government’s own visa portal, no earlier than 3 months before travel — each family member needs a separate application',
+      'Pay the visa fee online in advance',
+      'Book and attend a biometrics appointment at a UK Visa Application Centre',
+      'Standard processing is 15-20 working days; a paid Priority (5-day) or Super Priority (next-day) service is available',
+    ],
+    importantThings: [
+      'A Standard Visitor visa is commonly issued for 6 months, though longer multi-entry validity (2, 5 or 10 years) can be granted at the caseworker’s discretion',
+      'Documents not already in English/Welsh need a certified translation',
+      'The UK High Commission itself does not process applications — the Visa Application Centre handles submission and biometrics only',
+      'A visitor visa does not permit work, long-term study, or claiming public funds',
+    ],
+  },
+  CH: {
+    documents: [
+      'Passport, photo, and travel insurance meeting the same Schengen-wide requirements as other Schengen applications',
+      'A signed statement covering your travel dates and purpose',
+      'A list of all co-travelers plus confirmed intra-Schengen transport bookings if visiting multiple countries',
+      'Confirmed hotel bookings or package-tour confirmation for the full stay',
+      'A formal invitation letter from the host if visiting family or friends',
+    ],
+    howToApply: [
+      'Complete the online Visa Application Form before an appointment can be booked',
+      'Book and attend biometrics in person — fingerprints are required at every application regardless of prior captures',
+      'Submit only the documents on the official checklist for your specific visa category',
+      'Processing is typically 7-10 working days after submission; apply at least 2 weeks ahead, and no more than 180 days before travel',
+    ],
+    importantThings: [
+      'The same 90/180-day Schengen rule applies',
+      'The embassy can request additional documents or a personal interview — a complete checklist doesn’t guarantee approval',
+      'The visa fee is non-refundable regardless of outcome',
+    ],
+  },
+  TH: {
+    documents: [
+      'Passport valid at least 6 months beyond the travel date',
+      'Recent digital passport-style photo',
+      'Confirmed round-trip or onward flight ticket',
+      'Proof of accommodation for the full stay and proof of sufficient funds',
+    ],
+    howToApply: [
+      'Apply only via the official e-visa portal or an authorized visa service — not third-party sites',
+      'Upload documents and pay the fee online; processing commonly takes up to 14 working days, so apply 3-4 weeks ahead',
+      'Separately complete Thailand’s Digital Arrival Card online within 3 days before arrival',
+    ],
+    importantThings: [
+      'Entry requirements for Indian nationals have shifted more than once recently — confirm current visa-free/e-visa/visa-on-arrival status before assuming an e-visa is required',
+      'Visa-on-arrival remains available at some entry points as an alternative for eligible travelers',
+    ],
+  },
+  VN: {
+    documents: [
+      'Passport valid at least 6 months with at least one blank page (the physical original is needed at entry, not just the scan)',
+      'Passport bio-data page scan and a portrait photo',
+      'Your accommodation address in Vietnam',
+      'Proof of onward travel',
+    ],
+    howToApply: [
+      'Apply at the official e-visa portal',
+      'Enter your personal, passport, travel and accommodation details, upload the passport scan and photo, and pay online by card',
+      'Processing is typically 3-5 working days after submission and payment',
+    ],
+    importantThings: [
+      'There is no visa-free entry for Indian citizens on mainland Vietnam',
+      'Entry type and exact validity can vary by the specific e-visa issued — confirm single vs multiple entry on your approval before travel',
+      'Entry must be through an approved port of entry — check the current list before finalizing your itinerary',
+    ],
+  },
+  MY: {
+    documents: [
+      'Passport scan and a recent photo',
+      'Proof of onward/return travel via an approved route',
+      'Proof of accommodation and proof of sufficient funds',
+    ],
+    howToApply: [
+      "Apply online via Malaysia's official immigration e-visa system",
+      'Choose eNTRI or eVisa depending on your planned stay and entry point (see Important things)',
+      'The outcome is delivered electronically — print and carry it with your passport',
+    ],
+    importantThings: [
+      'eNTRI allows a shorter stay (up to 15 days) and restricts entry/exit to specific points — confirm the current approved list before booking flights',
+      'eVisa allows a longer stay (up to 30 days) without that entry-point restriction',
+      'Returning via a non-approved route is a common cause of problems at the border on an eNTRI entry',
+    ],
+  },
+  SG: {
+    documents: [
+      'Passport valid at least 6 months',
+      'Two recent passport-size photographs',
+      'Proof of sufficient funds (bank or salary statements; salary slips and employment ID if employed)',
+      'Onward/return air ticket and accommodation proof',
+      'English translations for any non-English supporting documents',
+    ],
+    howToApply: [
+      'Indian nationals cannot get visa-on-arrival — a visa must be arranged before travel',
+      'Apply through an authorized visa agent rather than a self-serve government portal — check the current authorized-agent list',
+      'Apply no earlier than 30 days before travel; processing is typically 3-5 working days once documents are complete',
+    ],
+    importantThings: [
+      'This is an agent-mediated process, not an instant self-serve e-visa, so build in extra time compared to other destinations',
+      "The government fee is separate from the visa agent's own service fee",
+    ],
+  },
+  LK: {
+    documents: [
+      'Regular passport valid at least 6 months from arrival',
+      'Confirmed return or onward flight ticket',
+      'Proof of accommodation for the stay',
+    ],
+    howToApply: [
+      'Apply online at the official ETA portal before travel — avoid third-party sites',
+      'The tourist ETA is currently free for eligible nationalities including India',
+      'Approval is typically issued within minutes to a few hours by email',
+    ],
+    importantThings: [
+      'The ETA is double-entry, not unlimited multiple-entry — a second visit is allowed within the original 30-day window, not a fresh 30 days each time',
+      'Stay extensions beyond 30 days are possible for a fee, filed in Sri Lanka',
+    ],
+  },
+  JP: {
+    documents: [
+      'Passport with at least 2 blank pages',
+      "One recent passport photo meeting the visa application centre's exact size specification (confirm locally — it varies slightly by centre)",
+      'Bank statements for the last 3-6 months and income tax returns',
+      'Confirmed flight itinerary and hotel booking',
+    ],
+    howToApply: [
+      'Applications go through a Japan Visa Application Centre rather than a self-serve portal, for both the e-visa and the traditional sticker visa',
+      "Book an appointment, submit the document set, and pay the visa fee plus the centre's service fee",
+      'The e-visa route covers single-entry stays up to 90 days for short-term tourism',
+    ],
+    importantThings: [
+      'The e-visa is single-entry only — frequent travelers needing multiple entries still need the traditional sticker-visa route',
+      'Exact document requirements vary by which visa application centre you use — confirm the current checklist for your city',
+    ],
+  },
+  KR: {
+    documents: [
+      'Passport, passport photos, and a signed application form',
+      'Bank statement for the last 6 months',
+      'Income tax returns or business proof if self-employed',
+      'Flight itinerary and hotel booking',
+    ],
+    howToApply: [
+      'Submitted in person at an authorized visa application centre — there is no e-visa or visa-on-arrival for Indian nationals',
+      'Standard processing is commonly around 10 working days, though it can run longer',
+    ],
+    importantThings: [
+      "India is not eligible for Korea's K-ETA — this is a standard visa application requiring physical document submission, not an electronic travel authorization",
+      "The consulate can request additional documents beyond the standard checklist at its discretion",
+    ],
+  },
+  AU: {
+    documents: [
+      'Valid passport and passport-size photographs',
+      'Evidence of ties to India (family, job, property) and funds for the trip',
+      'A genuine temporary entrant intent, demonstrated through the application itself',
+    ],
+    howToApply: [
+      "Apply fully online through Australia's ImmiAccount portal — there's no paper or consulate submission for most applicants",
+      'Lodge the application, pay the fee, and upload supporting documents; a biometric appointment is only requested case-by-case',
+    ],
+    importantThings: [
+      'Processing time is highly variable, from under two weeks to several weeks in peak season — apply well ahead of your travel dates rather than expecting a fixed turnaround',
+      'Often issued multi-entry, with validity commonly up to a year, decided case-by-case by the visa officer',
+      'Genuine Temporary Entrant intent is a real assessment factor — weak ties to your home country are a genuine rejection risk',
+    ],
+  },
+  EG: {
+    documents: [
+      'Passport valid at least 6 months with 2 blank pages',
+      'A digital passport-style photo',
+      'Confirmed return or onward flight ticket and hotel booking',
+      'Bank statement or other proof of funds',
+    ],
+    howToApply: [
+      'Apply via the official e-visa portal at least 7 days before departure',
+      'Upload your passport bio page and photo, then pay the fee online',
+      'The e-visa is emailed — print it to carry with your passport',
+    ],
+    importantThings: [
+      'Confirm current e-visa eligibility for Indian passport holders on the official portal before applying — sources differ on whether individual (non-group) Indian applicants are currently eligible',
+      'There is no visa-on-arrival for Indian citizens',
+    ],
+  },
+  KE: {
+    documents: [
+      'Passport valid at least 6 months with one blank page',
+      'A digital passport photo',
+      'Proof of travel arrangements (flights) and proof of funds',
+    ],
+    howToApply: [
+      "Apply through Kenya's official eTA portal at least 2 weeks before travel",
+      'Submit the application and pay online — the eTA is emailed once approved',
+    ],
+    importantThings: [
+      'Kenya replaced both its e-visa and visa-on-arrival with this single eTA system — there is no other entry route for ordinary passport holders',
+      'Confirm the current validity window and fee on the official portal, as both have changed more than once recently',
+    ],
+  },
+  TZ: {
+    documents: [
+      'Passport valid at least 6 months with one blank page',
+      'A digital passport photo and passport scan',
+      'Proof of travel reason/itinerary',
+    ],
+    howToApply: [
+      'Apply online, choosing single or multiple entry',
+      'Pay the visa fee online and receive approval by email',
+    ],
+    importantThings: [
+      'The e-visa cannot be extended once issued — a new application is needed to stay longer',
+      'Confirm the current fee on the official portal before applying, as third-party figures vary widely',
+    ],
+  },
+  US: {
+    documents: [
+      'Passport valid well beyond the intended stay',
+      'Completed DS-160 online form confirmation page (printed, with barcode)',
+      'Visa appointment confirmation letter',
+      'A visa photo meeting the US specification, if not already uploaded in the DS-160',
+    ],
+    howToApply: [
+      'Complete the DS-160 form online and pay the visa fee',
+      'Schedule an interview at a US Embassy or Consulate in India',
+      'Attend the in-person interview and biometrics — the consular officer decides on the spot in most cases',
+    ],
+    importantThings: [
+      "This is not an e-visa — it's an in-person embassy interview process, and interview wait times can vary enormously by consulate and season, so factor this into trip planning well in advance",
+      'Indian nationals are commonly issued a 10-year multiple-entry visa, but each visit’s permitted stay is set by the border officer, typically up to 6 months',
+      'Holding a visa does not guarantee entry — the final decision is made at the port of entry',
+    ],
+  },
+  CA: {
+    documents: [
+      'Passport valid at least 6 months beyond the planned stay',
+      'Completed visitor visa application form',
+      'Proof of funds and a travel itinerary',
+      'Biometrics (fingerprints and photo)',
+    ],
+    howToApply: [
+      "Apply online through Canada's official immigration portal",
+      'Pay the visa fee and the biometrics fee, then book a biometrics appointment at a visa application centre in India',
+      'The visa must be obtained before departure — it cannot be arranged on arrival',
+    ],
+    importantThings: [
+      'Applicants who currently hold a valid US visa, or held a Canadian visitor visa within the past 10 years, may qualify for a lighter electronic authorization instead of the full visa — check eligibility before applying for the standard route',
+      'Biometrics given in the last 10 years may be reusable',
+      'Often issued multi-entry, valid up to 10 years or passport expiry, whichever comes first',
+    ],
+  },
+  BR: {
+    documents: [
+      'Passport valid at least 6 months beyond the stay',
+      'Passport photos',
+      'Confirmed travel itinerary and proof of funds',
+      'Any prior Indian visa history, if requested',
+    ],
+    howToApply: [
+      "Submit the application through the Brazilian Embassy's e-consular system or the relevant Consulate-General in India — this is not a self-serve e-visa for Indian passport holders",
+      'Processing takes longer than a typical e-visa destination — confirm the current timeline with the embassy',
+    ],
+    importantThings: [
+      'Confirm current visa requirements directly with the embassy before applying — some e-visa services advertised online are not actually available to Indian citizens',
+      'Stay is typically capped at 90 days, and no paid local work is permitted',
+    ],
+  },
+};
+
+// Student-visa content for the 5 destinations people actually study in — a genuinely different
+// product from the tourist visa above (different documents, different process), not a relabeled
+// copy of it.
+const STUDENT_CONTENT: Record<string, CategoryContent> = {
+  EU: {
+    documents: [
+      'Letter of admission from the institution',
+      'Proof of accommodation for the study period',
+      'Proof of financial means covering tuition and living costs for the course duration',
+      'Academic transcripts and qualification certificates',
+      'Health/travel insurance valid for the full stay',
+    ],
+    howToApply: [
+      "Apply for a national (type D) student visa through the consulate of the specific country where you'll study, not a generic Schengen visa",
+      'Book a visa appointment, submit the document set, and attend biometrics',
+      'Processing varies by country — apply several weeks before your course start date',
+    ],
+    importantThings: [
+      'Each Schengen country runs its own national student-visa process with its own document checklist beyond this general list — confirm specifics with that country’s consulate',
+      'A student visa is for the specific course and institution named in your application — a change requires informing the authorities',
+    ],
+  },
+  GB: {
+    documents: [
+      'Confirmation of Acceptance for Studies (CAS) reference number from the licensed sponsor institution, used within 6 months of issue',
+      'Proof of funds for tuition and living costs',
+      'A negative TB test certificate (mandatory for Indian applicants on courses longer than 6 months)',
+      'Academic transcripts and, where required, an English-proficiency test result',
+    ],
+    howToApply: [
+      'Apply online once you have your CAS number',
+      'Pay the Immigration Health Surcharge as part of the application',
+      'Book and attend a biometrics appointment at a visa application centre',
+    ],
+    importantThings: [
+      "This is a genuinely different product from the Visitor visa — don't reuse visitor-visa document expectations",
+      'The TB test is specifically required for Indian applicants on longer courses — confirm the current validity period for the certificate',
+    ],
+  },
+  US: {
+    documents: [
+      "Form I-20, signed by the student and the school's Designated School Official",
+      'SEVIS I-901 fee payment receipt',
+      'DS-160 confirmation page',
+      'Proof of financial support covering tuition and living costs',
+      'Academic transcripts and admission letter',
+    ],
+    howToApply: [
+      'Get the I-20 from your SEVP-certified school first',
+      'Pay the SEVIS fee only after receiving the I-20, then complete the DS-160 and pay the separate visa fee',
+      'Schedule and attend the visa interview',
+    ],
+    importantThings: [
+      'The SEVIS fee and the visa (MRV) fee are two separate payments — both are required',
+      'Do not pay the SEVIS fee before you have your I-20 in hand',
+    ],
+  },
+  CA: {
+    documents: [
+      'Unconditional letter of acceptance from a Designated Learning Institution',
+      'A Provincial Attestation Letter (mandatory since January 2025, with limited exceptions)',
+      'Proof of funds covering tuition and living costs (a Guaranteed Investment Certificate or equivalent bank proof)',
+      'Biometrics, and an upfront medical exam if applicable',
+    ],
+    howToApply: [
+      "Secure your institution's acceptance and the Provincial Attestation Letter first",
+      'Apply online with the full document set',
+      'Complete biometrics at a visa application centre, unless reusing a valid set from the last 10 years',
+    ],
+    importantThings: [
+      'The Provincial Attestation Letter requirement is recent — confirm your institution and province currently require it',
+      'Apply at least 3 months before your course start date',
+    ],
+  },
+  AU: {
+    documents: [
+      'Confirmation of Enrolment (CoE) from a CRICOS-registered institution',
+      'A Genuine Temporary Entrant statement',
+      'Overseas Student Health Cover (OSHC), purchased for the full intended stay before applying',
+      'Proof of financial capacity for tuition and living costs',
+      'English-proficiency test results and academic transcripts',
+    ],
+    howToApply: [
+      'Apply online through ImmiAccount, the same portal as the visitor visa, once you have your CoE',
+      'Purchase OSHC before submitting the application',
+    ],
+    importantThings: [
+      'This is a genuinely different product from the Visitor visa — document list, fees, and the evidentiary bar for genuine study intent are all distinct',
+      'Cost-of-living and tuition-fund thresholds are reviewed periodically — confirm the current figure before applying',
+    ],
+  },
+};
+
+/** A handful of destinations need one extra business-specific document or caveat beyond the
+ *  generic set (invitation letter, company ID/registration, cover letter) — only where research
+ *  actually surfaced something different, not invented for every destination. */
+const BUSINESS_EXTRA_DOCS: Record<string, string[]> = {
+  SA: ['Employer no-objection certificate (NOC), in addition to the standard business documents'],
+};
+const BUSINESS_EXTRA_IMPORTANT: Record<string, string[]> = {
+  MY: ['A business visit beyond a short meeting may need a separate, non-e-visa process — confirm with the Malaysian High Commission.'],
+};
+const GENERIC_BUSINESS_NOTE = 'A business visa does not permit taking up paid local employment — it covers meetings, conferences and other short-term business activity only.';
+
+/** Tourist content is real and destination-specific (see TOURIST_CONTENT above). Business reuses
+ *  that destination's real application procedure and caveats (true in every case research
+ *  covered — business travel to a given country goes through the same channel as tourism, just a
+ *  different purpose-of-visit category) and adds only the generic business document/caveat set,
+ *  plus the handful of real per-destination deltas above. Student is fully distinct content for
+ *  the 5 destinations that actually offer it. */
+function contentFor(code: string, category: VisaCategory): CategoryContent {
+  const tourist = TOURIST_CONTENT[code] ?? { documents: TOURIST_DOCS, howToApply: [], importantThings: [] };
+  if (category === 'tourist') return tourist;
+  if (category === 'student') return STUDENT_CONTENT[code] ?? { documents: STUDENT_DOCS, howToApply: tourist.howToApply, importantThings: tourist.importantThings };
+  return {
+    documents: [
+      ...tourist.documents,
+      ...(BUSINESS_EXTRA_DOCS[code] ?? ['Invitation letter from the host company', "Applicant's company ID or business registration", 'Cover letter stating the purpose of travel']),
+    ],
+    howToApply: tourist.howToApply,
+    importantThings: [...tourist.importantThings, ...(BUSINESS_EXTRA_IMPORTANT[code] ?? []), GENERIC_BUSINESS_NOTE],
+  };
+}
 
 const DESTINATIONS: DestinationProfile[] = [
   {
@@ -232,9 +770,17 @@ const DESTINATIONS: DestinationProfile[] = [
     code: 'MY', name: 'Malaysia', region: 'Asia Pacific', routeType: 'evisa',
     imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Bukit_Bintang_junction_in_2024_2.jpg/330px-Bukit_Bintang_junction_in_2024_2.jpg',
     imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Bukit_Bintang_junction_in_2024_2.jpg/1600px-Bukit_Bintang_junction_in_2024_2.jpg',
+    // eNTRI and eVisa are genuinely different products, not one generic tier: eNTRI is a shorter
+    // 15-day stay restricted to specific entry/exit points, eVisa a longer 30-day stay without
+    // that restriction. stayDays/entryType below describe the less-restricted eVisa; the
+    // eNTRI-specific restriction is called out in TOURIST_CONTENT.MY's importantThings instead of
+    // modeled as a separate stayDays, since tiers don't carry their own stay length in this schema.
     tourist: {
       entryType: 'single', stayDays: 30, validityDays: 90,
-      tiers: [{ tier: 'standard', label: 'Standard', processingDays: '1-2', price: 95 }],
+      tiers: [
+        { tier: 'entri', label: 'eNTRI', processingDays: '1-2', price: 95 },
+        { tier: 'evisa', label: 'eVisa', processingDays: '2-3', price: 140 },
+      ],
     },
     business: { processingDays: '2-3', stayDays: 30, validityDays: 90, entry: { single: 140, multiple: 220 } },
   },
@@ -348,14 +894,18 @@ const DESTINATIONS: DestinationProfile[] = [
     student: { price: 1500, processingDays: '28-56', validityDays: 1825 },
   },
   {
-    code: 'BR', name: 'Brazil', region: 'Americas', routeType: 'evisa',
+    // Research corrected this from 'evisa': Indian nationals generally have no e-visa, visa-on-
+    // arrival, or visa-waiver route for Brazil — applications go through the Embassy/Consulate's
+    // own e-consular system, a slower, non-instant process. routeType + processingDays below
+    // reflect that; see TOURIST_CONTENT.BR for the real procedure.
+    code: 'BR', name: 'Brazil', region: 'Americas', routeType: 'embassy',
     imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/Cidade_Maravilhosa.jpg/330px-Cidade_Maravilhosa.jpg',
     imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/9/98/Cidade_Maravilhosa.jpg',
     tourist: {
       entryType: 'multiple', stayDays: 90, validityDays: 365,
-      tiers: [{ tier: 'standard', label: 'Standard', processingDays: '5-8', price: 240 }],
+      tiers: [{ tier: 'standard', label: 'Standard', processingDays: '15-20', price: 240 }],
     },
-    business: { processingDays: '5-8', stayDays: 90, validityDays: 365, entry: { single: 300, multiple: 450 } },
+    business: { processingDays: '15-20', stayDays: 90, validityDays: 365, entry: { single: 300, multiple: 450 } },
   },
 ];
 
@@ -379,6 +929,7 @@ function buildCatalog(): VisaSku[] {
   for (const [natCode, nationality] of NATIONALITY_CODES) {
     for (const d of DESTINATIONS) {
       if (d.name === nationality) continue; // nobody needs a tourist/business/student visa for their own country
+      const touristContent = contentFor(d.code, 'tourist');
       for (const t of d.tourist.tiers) {
         skus.push({
           skuCode: `${d.code}_TOURIST_${t.tier.toUpperCase()}_${natCode}`,
@@ -386,9 +937,10 @@ function buildCatalog(): VisaSku[] {
           category: 'tourist', categoryLabel: 'Visit / Tourist', tier: t.tier, tierLabel: t.label,
           stayDays: d.tourist.stayDays, validityDays: d.tourist.validityDays, entryType: d.tourist.entryType,
           processingDays: t.processingDays, price: t.price, currency: CURRENCY,
-          documents: TOURIST_DOCS, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
+          ...touristContent, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
+      const businessContent = contentFor(d.code, 'business');
       for (const [entry, price] of Object.entries(d.business.entry) as Array<['single' | 'multiple', number]>) {
         skus.push({
           skuCode: `${d.code}_BUSINESS_${entry.toUpperCase()}_${natCode}`,
@@ -397,7 +949,7 @@ function buildCatalog(): VisaSku[] {
           tierLabel: entry === 'single' ? 'Single entry' : 'Multiple entry',
           stayDays: d.business.stayDays, validityDays: d.business.validityDays, entryType: entry,
           processingDays: d.business.processingDays, price, currency: CURRENCY,
-          documents: BUSINESS_DOCS, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
+          ...businessContent, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
       if (d.student) {
@@ -407,7 +959,7 @@ function buildCatalog(): VisaSku[] {
           category: 'student', categoryLabel: 'Student', tier: 'standard', tierLabel: 'Standard',
           stayDays: d.student.validityDays, validityDays: d.student.validityDays, entryType: 'multiple',
           processingDays: d.student.processingDays, price: d.student.price, currency: CURRENCY,
-          documents: STUDENT_DOCS, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
+          ...contentFor(d.code, 'student'), imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
     }

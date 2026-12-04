@@ -70,7 +70,8 @@ interface VisaSku {
   skuCode: string; destination: string; region: string; nationality: string;
   category: VisaCategory; categoryLabel: string; tier: string; tierLabel: string;
   stayDays: number; validityDays: number; entryType: string; processingDays: string;
-  price: number; currency: string; documents: string[]; imageUrl: string; imageUrlLarge: string;
+  price: number; currency: string; documents: string[]; howToApply: string[]; importantThings: string[];
+  imageUrl: string; imageUrlLarge: string;
 }
 
 function cheapest(skus: VisaSku[]): VisaSku {
@@ -553,30 +554,25 @@ export function VisaDestinationPage() {
               )}
 
               {tab === 'how' && (
-                <div className="visa-how-grid">
-                  {[
-                    ['1', 'Choose your tier', selected.category === 'business' ? 'Pick single or multiple entry.' : selected.category === 'student' ? 'Confirm your course details.' : 'Pick the processing speed you need.'],
-                    ['2', 'Apply & upload', 'Enter your details and upload the required documents.'],
-                    ['3', 'Pay securely', 'Pay the full price shown — no surprise fees at checkout.'],
-                    ['4', 'Get your visa', 'Track status, receive it by email.'],
-                  ].map(([n, title, body]) => (
-                    <div key={n}><span className="visa-how-num">{n}</span><h3 style={{ fontSize: 14, margin: '10px 0 4px' }}>{title}</h3><p style={{ fontSize: 12.5, color: '#5B6472', margin: 0 }}>{body}</p></div>
+                <div style={{ display: 'grid', gap: 2 }}>
+                  <p style={{ ...muted, marginBottom: 10 }}>How this {destination} {selected.categoryLabel.toLowerCase()} application actually works:</p>
+                  {selected.howToApply.map((step, i) => (
+                    <div key={step} style={{ display: 'flex', gap: 14, padding: '14px 0', borderTop: '1px solid #EEF2F7' }}>
+                      <span className="visa-how-num" style={{ flexShrink: 0 }}>{i + 1}</span>
+                      <span style={{ fontSize: 13.5, color: '#334155', paddingTop: 4 }}>{step}</span>
+                    </div>
                   ))}
                 </div>
               )}
 
               {tab === 'important' && (
                 <div style={{ display: 'grid', gap: 2 }}>
-                  {[
-                    `Visa approval is solely at the discretion of ${destination}'s immigration authority — we do not guarantee approval.`,
-                    'Visa fees are non-refundable once submitted, regardless of outcome.',
-                    'Immigration may request additional documents at any stage.',
-                    'Processing times shown are estimates based on typical cases, not guarantees.',
-                  ].map((t) => (
+                  {selected.importantThings.map((t) => (
                     <div key={t} style={{ display: 'flex', gap: 10, padding: '14px 0', borderTop: '1px solid #EEF2F7' }}>
                       <ShieldCheck size={16} color="#1A56DB" style={{ flexShrink: 0, marginTop: 1 }} /><span style={{ fontSize: 13.5, color: '#334155' }}>{t}</span>
                     </div>
                   ))}
+                  <p style={{ fontSize: 12, color: '#94A3B8', marginTop: 12 }}>Visa approval is solely at the discretion of {destination}'s immigration authority, and processing times are estimates, not guarantees.</p>
                 </div>
               )}
 

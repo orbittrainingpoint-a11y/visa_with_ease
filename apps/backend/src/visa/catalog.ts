@@ -64,6 +64,10 @@ export interface VisaSku {
   importantThings: string[];
   faqs: Faq[];
   priceNotes: PriceNote[];
+  /** Set only when a nationality override changes whether this is even the right product to buy
+   *  (see cardFlagFor below) — lets the search/results cards warn before checkout, not just the
+   *  destination page's FAQ/Important tabs after a buyer has already clicked in. */
+  cardFlag?: 'visaFree' | 'eligibility';
   imageUrl: string;          // card-sized photo
   imageUrlLarge: string;     // hero-banner-sized photo
 }
@@ -1149,10 +1153,22 @@ function contentFor(code: string, category: VisaCategory, nationality: string): 
   return { ...content, importantThings: [...overrideNotes, ...content.importantThings] };
 }
 
+function overridesFor(code: string, category: VisaCategory, nationality: string): NationalityOverride[] {
+  return (NATIONALITY_OVERRIDES[`${code}|${nationality}`] ?? []).filter((o) => o.categories.includes(category));
+}
+
 function overrideNotesFor(code: string, category: VisaCategory, nationality: string): string[] {
-  return (NATIONALITY_OVERRIDES[`${code}|${nationality}`] ?? [])
-    .filter((o) => o.categories.includes(category))
-    .map((o) => o.note);
+  return overridesFor(code, category, nationality).map((o) => o.note);
+}
+
+/** The first override's kind, surfaced on the SKU itself so the search/results cards can flag it
+ *  before a buyer even opens the destination page — 'visaFree'/'eligibility' change whether this
+ *  product is even the right thing to buy, not just how to prepare, so they're worth a badge on
+ *  the card. 'scrutiny' (e.g. "refusal rates run higher") doesn't change that decision, so it's
+ *  left for the Important things/FAQ tabs rather than flagged at the browsing stage. */
+function cardFlagFor(code: string, category: VisaCategory, nationality: string): 'visaFree' | 'eligibility' | undefined {
+  const kind = overridesFor(code, category, nationality)[0]?.kind;
+  return kind === 'visaFree' || kind === 'eligibility' ? kind : undefined;
 }
 
 /** Two FAQs are about how OUR service works, not the destination's visa rules — true for every
@@ -1594,6 +1610,7 @@ function buildCatalog(): VisaSku[] {
             processingDays: t.processingDays, content: touristContent, overrideNotes: touristOverrideNotes,
           }),
           priceNotes: buildPriceNotes('tourist', d.routeType, d.code),
+          cardFlag: cardFlagFor(d.code, 'tourist', nationality),
           imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
@@ -1615,6 +1632,7 @@ function buildCatalog(): VisaSku[] {
             processingDays: d.business.processingDays, content: businessContent, overrideNotes: businessOverrideNotes,
           }),
           priceNotes: buildPriceNotes('business', d.routeType, d.code),
+          cardFlag: cardFlagFor(d.code, 'business', nationality),
           imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
@@ -1636,6 +1654,7 @@ function buildCatalog(): VisaSku[] {
             processingDays: d.student.processingDays, content: studentContent, overrideNotes: studentOverrideNotes,
           }),
           priceNotes: buildPriceNotes('student', studentRoute, d.code),
+          cardFlag: cardFlagFor(d.code, 'student', nationality),
           imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }

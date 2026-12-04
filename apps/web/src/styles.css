@@ -2419,6 +2419,25 @@ main {
   background: #fff;
 }
 
+.visa-dest-flag {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  margin-top: 4px;
+}
+.visa-dest-flag-visaFree {
+  background: #D1FAE5;
+  color: #065F46;
+}
+.visa-dest-flag-eligibility {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
 .visa-how-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

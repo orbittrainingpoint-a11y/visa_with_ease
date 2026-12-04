@@ -74,6 +74,7 @@ interface VisaSku {
   price: number; currency: string; documents: string[]; howToApply: string[]; importantThings: string[];
   faqs: Array<{ q: string; a: string }>;
   priceNotes: Array<{ label: string; detail: string }>;
+  cardFlag?: 'visaFree' | 'eligibility';
   imageUrl: string; imageUrlLarge: string;
 }
 
@@ -156,6 +157,11 @@ function DestinationCard({ destination, skus, onClick }: { destination: string; 
       <div className="visa-dest-body">
         <h3 style={{ fontSize: 15.5 }}>{destination}</h3>
         <p style={muted}>{skus.length} option{skus.length === 1 ? '' : 's'} · {cheap.entryType === 'single' ? 'Single entry' : 'Multiple entry'}</p>
+        {cheap.cardFlag && (
+          <span className={`visa-dest-flag visa-dest-flag-${cheap.cardFlag}`}>
+            {cheap.cardFlag === 'visaFree' ? 'May not need this visa — check first' : 'Check eligibility before buying'}
+          </span>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
           <span style={{ fontSize: 11.5, color: '#94A3B8' }}>From</span>
           <strong style={{ fontSize: 16 }}>{cheap.currency} {cheap.price}</strong>

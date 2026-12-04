@@ -71,6 +71,7 @@ interface VisaSku {
   category: VisaCategory; categoryLabel: string; tier: string; tierLabel: string;
   stayDays: number; validityDays: number; entryType: string; processingDays: string;
   price: number; currency: string; documents: string[]; howToApply: string[]; importantThings: string[];
+  faqs: Array<{ q: string; a: string }>;
   imageUrl: string; imageUrlLarge: string;
 }
 
@@ -578,12 +579,7 @@ export function VisaDestinationPage() {
 
               {tab === 'faqs' && (
                 <div style={{ display: 'grid', gap: 18 }}>
-                  {[
-                    ['How long does it take to get my visa?', 'Most applications are approved within the processing window shown for your chosen option.'],
-                    ['Which documents do I need to upload?', 'The Documents tab above lists exactly what this visa type needs.'],
-                    ['Can I track my application?', "Yes — your account's My Applications page shows real-time status, from payment through to issuance."],
-                    ['What happens if my visa is rejected?', 'If immigration rejects an application, our team will reach out with next steps.'],
-                  ].map(([q, a]) => (
+                  {selected.faqs.map(({ q, a }) => (
                     <div key={q}><strong style={{ fontSize: 14 }}>{q}</strong><p style={{ ...muted, marginTop: 6 }}>{a}</p></div>
                   ))}
                 </div>

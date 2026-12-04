@@ -33,6 +33,11 @@
 
 export type VisaCategory = 'tourist' | 'business' | 'student';
 
+export interface Faq {
+  q: string;
+  a: string;
+}
+
 export interface VisaSku {
   skuCode: string;
   destination: string;       // display name, matches what the search form sends
@@ -51,6 +56,7 @@ export interface VisaSku {
   documents: string[];
   howToApply: string[];
   importantThings: string[];
+  faqs: Faq[];
   imageUrl: string;          // card-sized photo
   imageUrlLarge: string;     // hero-banner-sized photo
 }
@@ -1125,9 +1131,86 @@ function contentFor(code: string, category: VisaCategory, nationality: string): 
     };
   }
 
-  const overrides = (NATIONALITY_OVERRIDES[`${code}|${nationality}`] ?? []).filter((o) => o.categories.includes(category));
-  if (overrides.length === 0) return content;
-  return { ...content, importantThings: [...overrides.map((o) => o.note), ...content.importantThings] };
+  const overrideNotes = overrideNotesFor(code, category, nationality);
+  if (overrideNotes.length === 0) return content;
+  return { ...content, importantThings: [...overrideNotes, ...content.importantThings] };
+}
+
+function overrideNotesFor(code: string, category: VisaCategory, nationality: string): string[] {
+  return (NATIONALITY_OVERRIDES[`${code}|${nationality}`] ?? [])
+    .filter((o) => o.categories.includes(category))
+    .map((o) => o.note);
+}
+
+/** Two FAQs are about how OUR service works, not the destination's visa rules — true for every
+ *  SKU, so they're appended once rather than repeated in every destination's content. */
+const SERVICE_FAQS: Faq[] = [
+  { q: 'Can I track my application?', a: "Yes — your account's My Applications page shows real-time status, from payment through to issuance." },
+  { q: 'What happens if my visa is rejected?', a: 'If immigration rejects an application, our team will reach out with next steps.' },
+];
+
+/** Everything else is a real, computed-or-quoted answer specific to this destination, category
+ *  and tier — derived from the same verified facts already in DESTINATIONS/*_CONTENT/
+ *  NATIONALITY_OVERRIDES above, not generic boilerplate repeated across every SKU. */
+function buildFaqs(opts: {
+  destination: string;
+  routeType: RouteType;
+  category: VisaCategory;
+  entryType: 'single' | 'multiple';
+  stayDays: number;
+  validityDays: number;
+  processingDays: string;
+  content: CategoryContent;
+  overrideNotes: string[];
+}): Faq[] {
+  const { destination, routeType, category, entryType, stayDays, validityDays, processingDays, content, overrideNotes } = opts;
+  const faqs: Faq[] = [];
+
+  if (overrideNotes.length > 0) {
+    faqs.push({ q: 'Do the rules differ for my passport?', a: overrideNotes.join(' ') });
+  }
+
+  faqs.push({
+    q: `How long does it take to get my ${destination} visa?`,
+    a: `This option is typically processed in ${processingDays} days, though the destination's immigration authority can take longer in individual cases — it's an estimate, not a guarantee.`,
+  });
+
+  faqs.push({
+    q: 'Is this a single-entry or multiple-entry visa?',
+    a: entryType === 'single'
+      ? 'This is a single-entry visa — it lets you enter once during its validity window; if you leave, you’d need a new visa to re-enter.'
+      : 'This is a multiple-entry visa — you can enter and exit as many times as you like within its validity window, as long as each stay fits the maximum allowed.',
+  });
+
+  faqs.push({
+    q: 'How long can I stay, and how long is the visa valid for?',
+    a: category === 'student'
+      ? `This visa is valid for ${validityDays} days from issue and is meant to be renewed in-country to match your course length — it isn’t a fixed one-time stay like a tourist or business visa.`
+      : `You can stay up to ${stayDays} days${entryType === 'multiple' ? ' per entry' : ''}, and the visa itself is valid for ${validityDays} days from the date it’s issued.`,
+  });
+
+  faqs.push({
+    q: routeType === 'evisa' ? 'Is this an e-visa, or do I need to visit an embassy?' : 'Do I need to visit an embassy for this visa?',
+    a: routeType === 'evisa'
+      ? 'This is processed as an e-visa — there’s no embassy visit required; everything is submitted online.'
+      : 'This destination doesn’t offer an e-visa route for this visa — the application goes through the embassy, consulate, or a visa application centre, which is why it includes document submission and, in many cases, biometrics.',
+  });
+
+  if (category === 'business') {
+    faqs.push({ q: `Can I take up paid work in ${destination} on this visa?`, a: GENERIC_BUSINESS_NOTE });
+  } else if (category === 'student') {
+    const realImportant = content.importantThings[overrideNotes.length] ?? content.importantThings[0];
+    if (realImportant) {
+      faqs.push({ q: 'What’s the most important thing to know before I apply?', a: realImportant });
+    }
+  } else {
+    faqs.push({
+      q: 'Can I extend my stay once I’m there?',
+      a: "Extensions aren't guaranteed and depend entirely on that destination's immigration office at the time — check with them directly once you're there rather than assuming one is automatic.",
+    });
+  }
+
+  return [...faqs, ...SERVICE_FAQS];
 }
 
 const DESTINATIONS: DestinationProfile[] = [
@@ -1444,6 +1527,7 @@ function buildCatalog(): VisaSku[] {
     for (const d of DESTINATIONS) {
       if (d.name === nationality) continue; // nobody needs a tourist/business/student visa for their own country
       const touristContent = contentFor(d.code, 'tourist', nationality);
+      const touristOverrideNotes = overrideNotesFor(d.code, 'tourist', nationality);
       const suppressedTiers = TIER_SUPPRESSIONS[`${d.code}|${nationality}`] ?? [];
       for (const t of d.tourist.tiers) {
         if (suppressedTiers.includes(t.tier)) continue;
@@ -1453,10 +1537,17 @@ function buildCatalog(): VisaSku[] {
           category: 'tourist', categoryLabel: 'Visit / Tourist', tier: t.tier, tierLabel: t.label,
           stayDays: d.tourist.stayDays, validityDays: d.tourist.validityDays, entryType: d.tourist.entryType,
           processingDays: t.processingDays, price: t.price, currency: CURRENCY,
-          ...touristContent, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
+          ...touristContent,
+          faqs: buildFaqs({
+            destination: d.name, routeType: d.routeType, category: 'tourist',
+            entryType: d.tourist.entryType, stayDays: d.tourist.stayDays, validityDays: d.tourist.validityDays,
+            processingDays: t.processingDays, content: touristContent, overrideNotes: touristOverrideNotes,
+          }),
+          imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
       const businessContent = contentFor(d.code, 'business', nationality);
+      const businessOverrideNotes = overrideNotesFor(d.code, 'business', nationality);
       for (const [entry, price] of Object.entries(d.business.entry) as Array<['single' | 'multiple', number]>) {
         skus.push({
           skuCode: `${d.code}_BUSINESS_${entry.toUpperCase()}_${natCode}`,
@@ -1465,17 +1556,31 @@ function buildCatalog(): VisaSku[] {
           tierLabel: entry === 'single' ? 'Single entry' : 'Multiple entry',
           stayDays: d.business.stayDays, validityDays: d.business.validityDays, entryType: entry,
           processingDays: d.business.processingDays, price, currency: CURRENCY,
-          ...businessContent, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
+          ...businessContent,
+          faqs: buildFaqs({
+            destination: d.name, routeType: d.routeType, category: 'business',
+            entryType: entry, stayDays: d.business.stayDays, validityDays: d.business.validityDays,
+            processingDays: d.business.processingDays, content: businessContent, overrideNotes: businessOverrideNotes,
+          }),
+          imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
       if (d.student) {
+        const studentContent = contentFor(d.code, 'student', nationality);
+        const studentOverrideNotes = overrideNotesFor(d.code, 'student', nationality);
         skus.push({
           skuCode: `${d.code}_STUDENT_${natCode}`,
           destination: d.name, region: d.region, nationality,
           category: 'student', categoryLabel: 'Student', tier: 'standard', tierLabel: 'Standard',
           stayDays: d.student.validityDays, validityDays: d.student.validityDays, entryType: 'multiple',
           processingDays: d.student.processingDays, price: d.student.price, currency: CURRENCY,
-          ...contentFor(d.code, 'student', nationality), imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
+          ...studentContent,
+          faqs: buildFaqs({
+            destination: d.name, routeType: d.routeType, category: 'student',
+            entryType: 'multiple', stayDays: d.student.validityDays, validityDays: d.student.validityDays,
+            processingDays: d.student.processingDays, content: studentContent, overrideNotes: studentOverrideNotes,
+          }),
+          imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
     }

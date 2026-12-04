@@ -573,6 +573,9 @@ const STUDENT_CONTENT: Record<string, CategoryContent> = {
       'Do not pay the SEVIS fee before you have your I-20 in hand',
     ],
   },
+  // Note: a full/partial US entry suspension currently applies to some nationalities (see
+  // NATIONALITY_OVERRIDES — US|Myanmar, US|Nigeria) and overrides this content with a much more
+  // prominent caveat for those specific passport holders.
   CA: {
     documents: [
       'Unconditional letter of acceptance from a Designated Learning Institution',
@@ -588,6 +591,7 @@ const STUDENT_CONTENT: Record<string, CategoryContent> = {
     importantThings: [
       'The Provincial Attestation Letter requirement is recent — confirm your institution and province currently require it',
       'Apply at least 3 months before your course start date',
+      'Study-permit approval rates have fallen sharply and become more volatile across most nationalities since 2025 — a well-documented, complete application matters more than ever, and approval is far from guaranteed regardless of nationality',
     ],
   },
   AU: {
@@ -605,6 +609,7 @@ const STUDENT_CONTENT: Record<string, CategoryContent> = {
     importantThings: [
       'This is a genuinely different product from the Visitor visa — document list, fees, and the evidentiary bar for genuine study intent are all distinct',
       'Cost-of-living and tuition-fund thresholds are reviewed periodically — confirm the current figure before applying',
+      'Australia assigns each source country an evidence level under its Simplified Student Visa Framework, which sets how much financial/English-proficiency evidence is expected — India was moved to the highest-scrutiny level in January 2026 alongside Nepal, Bangladesh and Bhutan, so a thorough, well-documented application matters more than it used to',
     ],
   },
 };
@@ -629,73 +634,141 @@ const GENERIC_BUSINESS_NOTE = 'A business visa does not permit taking up paid lo
 // in one pass; see each research batch's own "not checked" lists). Anywhere not listed here still
 // honestly falls back to the unverified India-based template, exactly as before.
 //
-// Three kinds of finding, three override shapes:
+// Three kinds of finding, three override shapes. Each carries its own `categories` list rather
+// than a kind-wide default, because the same destination+nationality pair can need a DIFFERENT
+// note per category — a tourist visa-free exemption says nothing about the student-visa process,
+// and a tourist/business refusal-rate statistic shouldn't be silently reused as if it measured
+// student-visa refusals too (different visa class, different applicant pool).
 //  - visaFree: the destination is genuinely visa-free (or near enough — an arrival card, no visa
 //    at all) for this nationality, unlike India. We still sell the product (someone might want a
 //    longer stay or a different purpose than what's visa-free), but it would be dishonest to NOT
-//    say so up front — this prepends a prominent, un-missable first bullet. Tourist category only:
-//    a visa-free tourism exemption doesn't carry over to business or study.
+//    say so up front — this prepends a prominent, un-missable first bullet. Tourist only, almost
+//    always: a visa-free tourism exemption doesn't carry over to business or study.
 //  - eligibility: the e-visa/self-serve route plain doesn't work the way it does for India — a
-//    different, usually slower or sponsor-mediated process applies instead. Applies to both
-//    tourist and business, since both go through the same underlying government channel.
+//    different, usually slower, sponsor-mediated, or differently-documented process applies.
 //  - scrutiny: same process and documents as India, but a documented, materially higher refusal
-//    rate — doesn't change what to do, but it's dishonest to leave out. Applies to both tourist
-//    and business.
+//    rate or heavier screening — doesn't change what to do, but it's dishonest to leave out.
 type OverrideKind = 'visaFree' | 'eligibility' | 'scrutiny';
-interface NationalityOverride { kind: OverrideKind; note: string }
-// Key: "<destCode>|<nationality>"
-const NATIONALITY_OVERRIDES: Record<string, NationalityOverride> = {
+interface NationalityOverride { kind: OverrideKind; note: string; categories: VisaCategory[] }
+// Key: "<destCode>|<nationality>" — value: one or more overrides for that pair (one per category
+// they apply to, since the right wording often differs by category even for the same underlying fact).
+const NATIONALITY_OVERRIDES: Record<string, NationalityOverride[]> = {
   // China: several mutual visa-free exemptions India doesn't have.
-  'AE|China': { kind: 'visaFree', note: 'UAE and China have a mutual visa-free exemption for ordinary passports (up to 90 days within 180) — most Chinese travelers won’t need to buy a visa for this trip at all. This product is only useful for a stay or purpose beyond what’s visa-free; confirm your plans don’t already qualify before purchasing.' },
-  'QA|China': { kind: 'visaFree', note: 'Qatar and China have a mutual visa-free exemption (up to 30 days) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify for visa-free entry before purchasing.' },
-  'SG|China': { kind: 'visaFree', note: 'Singapore and China have had a mutual visa exemption since February 2024 (up to 30 days) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'TH|China': { kind: 'visaFree', note: 'Thailand and China have had a mutual visa exemption since March 2024 (up to 30 days, within a 90-in-180 cap) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'MY|China': { kind: 'visaFree', note: 'Malaysia and China have had a mutual visa exemption since July 2025 (up to 30 days, within a 90-in-180 cap) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'AE|China': [{ kind: 'visaFree', categories: ['tourist'], note: 'UAE and China have a mutual visa-free exemption for ordinary passports (up to 90 days within 180) — most Chinese travelers won’t need to buy a visa for this trip at all. This product is only useful for a stay or purpose beyond what’s visa-free; confirm your plans don’t already qualify before purchasing.' }],
+  'QA|China': [{ kind: 'visaFree', categories: ['tourist'], note: 'Qatar and China have a mutual visa-free exemption (up to 30 days) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify for visa-free entry before purchasing.' }],
+  'SG|China': [{ kind: 'visaFree', categories: ['tourist'], note: 'Singapore and China have had a mutual visa exemption since February 2024 (up to 30 days) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'TH|China': [{ kind: 'visaFree', categories: ['tourist'], note: 'Thailand and China have had a mutual visa exemption since March 2024 (up to 30 days, within a 90-in-180 cap) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'MY|China': [{ kind: 'visaFree', categories: ['tourist'], note: 'Malaysia and China have had a mutual visa exemption since July 2025 (up to 30 days, within a 90-in-180 cap) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
   // Philippines: ASEAN visa-free access.
-  'TH|Philippines': { kind: 'visaFree', note: 'Philippine passport holders get visa-free entry to Thailand under the ASEAN arrangement (commonly 30 days, sometimes longer — confirm the current allowance) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'VN|Philippines': { kind: 'visaFree', note: 'Philippine passport holders get visa-free entry to Vietnam under the ASEAN arrangement (commonly up to 21 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'MY|Philippines': { kind: 'visaFree', note: 'Philippine passport holders get visa-free entry to Malaysia under the ASEAN arrangement (up to 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'SG|Philippines': { kind: 'visaFree', note: 'Philippine passport holders get visa-free entry to Singapore under the ASEAN arrangement (up to 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'TH|Philippines': [{ kind: 'visaFree', categories: ['tourist'], note: 'Philippine passport holders get visa-free entry to Thailand under the ASEAN arrangement (commonly 30 days, sometimes longer — confirm the current allowance) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'VN|Philippines': [{ kind: 'visaFree', categories: ['tourist'], note: 'Philippine passport holders get visa-free entry to Vietnam under the ASEAN arrangement (commonly up to 21 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'MY|Philippines': [{ kind: 'visaFree', categories: ['tourist'], note: 'Philippine passport holders get visa-free entry to Malaysia under the ASEAN arrangement (up to 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'SG|Philippines': [{ kind: 'visaFree', categories: ['tourist'], note: 'Philippine passport holders get visa-free entry to Singapore under the ASEAN arrangement (up to 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
   // Bhutan: visa-free/lighter access at a couple of Southeast Asian destinations.
-  'TH|Bhutan': { kind: 'visaFree', note: 'Bhutanese passport holders get visa-free entry to Thailand (up to 60 days, since July 2024, extendable locally) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'SG|Bhutan': { kind: 'visaFree', note: 'Bhutanese passport holders only need Singapore’s online SG Arrival Card, not a visa — this product is not needed for an ordinary tourist visit. Confirm this before purchasing.' },
+  'TH|Bhutan': [{ kind: 'visaFree', categories: ['tourist'], note: 'Bhutanese passport holders get visa-free entry to Thailand (up to 60 days, since July 2024, extendable locally) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'SG|Bhutan': [{ kind: 'visaFree', categories: ['tourist'], note: 'Bhutanese passport holders only need Singapore’s online SG Arrival Card, not a visa — this product is not needed for an ordinary tourist visit. Confirm this before purchasing.' }],
   // Indonesia: ASEAN visa-free access.
-  'TH|Indonesia': { kind: 'visaFree', note: 'Indonesian passport holders get visa-free entry to Thailand under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'MY|Indonesia': { kind: 'visaFree', note: 'Indonesian passport holders get visa-free entry to Malaysia under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'SG|Indonesia': { kind: 'visaFree', note: 'Indonesian passport holders get visa-free entry to Singapore under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'TH|Indonesia': [{ kind: 'visaFree', categories: ['tourist'], note: 'Indonesian passport holders get visa-free entry to Thailand under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'MY|Indonesia': [{ kind: 'visaFree', categories: ['tourist'], note: 'Indonesian passport holders get visa-free entry to Malaysia under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'SG|Indonesia': [{ kind: 'visaFree', categories: ['tourist'], note: 'Indonesian passport holders get visa-free entry to Singapore under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
   // Vietnam (as a nationality): ASEAN visa-free access.
-  'TH|Vietnam': { kind: 'visaFree', note: 'Vietnamese passport holders get visa-free entry to Thailand under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'MY|Vietnam': { kind: 'visaFree', note: 'Vietnamese passport holders get visa-free entry to Malaysia under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'SG|Vietnam': { kind: 'visaFree', note: 'Vietnamese passport holders get visa-free entry to Singapore under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'TH|Vietnam': [{ kind: 'visaFree', categories: ['tourist'], note: 'Vietnamese passport holders get visa-free entry to Thailand under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'MY|Vietnam': [{ kind: 'visaFree', categories: ['tourist'], note: 'Vietnamese passport holders get visa-free entry to Malaysia under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'SG|Vietnam': [{ kind: 'visaFree', categories: ['tourist'], note: 'Vietnamese passport holders get visa-free entry to Singapore under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
   // Myanmar: visa-free/lighter access at a few Southeast Asian destinations.
-  'TH|Myanmar': { kind: 'visaFree', note: 'Myanmar passport holders get visa-free entry to Thailand (up to 14 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'SG|Myanmar': { kind: 'visaFree', note: 'Myanmar passport holders get visa-free entry to Singapore (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
-  'MY|Myanmar': { kind: 'visaFree', note: 'Myanmar passport holders have had visa-free entry to Malaysia for short social visits (up to 14 days) since October 2025 — this is at the immigration officer’s discretion and doesn’t guarantee entry, and only covers social visits, not business. Confirm your trip qualifies before purchasing this product.' },
+  'TH|Myanmar': [{ kind: 'visaFree', categories: ['tourist'], note: 'Myanmar passport holders get visa-free entry to Thailand (up to 14 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'SG|Myanmar': [{ kind: 'visaFree', categories: ['tourist'], note: 'Myanmar passport holders get visa-free entry to Singapore (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' }],
+  'MY|Myanmar': [{ kind: 'visaFree', categories: ['tourist'], note: 'Myanmar passport holders have had visa-free entry to Malaysia for short social visits (up to 14 days) since October 2025 — this is at the immigration officer’s discretion and doesn’t guarantee entry, and only covers social visits, not business. Confirm your trip qualifies before purchasing this product.' }],
 
   // Conditional/sponsor-mediated e-visa eligibility — the self-serve route India gets doesn't
-  // apply the same way for these nationalities.
-  'SA|Nigeria': { kind: 'eligibility', note: 'Nigerian passport holders are reported excluded from Saudi Arabia’s tourist eVisa entirely, regardless of any other visa held — apply for a regular visit visa through the Saudi Embassy or Consulate instead of expecting the instant e-visa route.' },
-  'SA|Egypt': { kind: 'eligibility', note: 'Egyptian passport holders are reported excluded from Saudi Arabia’s tourist eVisa entirely — apply for a regular visit visa through the Saudi Embassy or Consulate instead of expecting the instant e-visa route.' },
-  'QA|Nigeria': { kind: 'eligibility', note: 'Nigerian passport holders need a Yellow Fever vaccination certificate in addition to the standard Hayya documents, and should expect Hayya pre-approval to be mandatory rather than optional (unlike some nationalities who can use visa-on-arrival).' },
-  'QA|Sri Lanka': { kind: 'eligibility', note: 'Sri Lankan passport holders are not eligible for Qatar’s visa-on-arrival — Hayya pre-approval before travel is the only route, with no on-arrival fallback.' },
-  'TR|Pakistan': { kind: 'eligibility', note: 'Pakistani passport holders can only use Turkey’s e-visa if they already hold a valid Schengen, US, UK, or Ireland visa or residence permit — without one, a sticker visa from a visa application center (15-20 working days) is required instead.' },
-  'OM|Pakistan': { kind: 'eligibility', note: 'Pakistani passport holders generally cannot get Oman’s e-visa by applying directly — eligibility is usually conditional on already holding a valid residence permit in a GCC country (UAE, Saudi Arabia, Kuwait, Bahrain, or Qatar).' },
-  'MY|Pakistan': { kind: 'eligibility', note: 'Pakistani passport holders are not eligible for Malaysia’s eNTRI tier — only the standard eVisa (up to 30 days) is available.' },
-  'AE|Ghana': { kind: 'eligibility', note: 'Ghanaian passport holders are reported excluded from the UAE’s standard e-visa eligibility expansions — entry is typically arranged through a UAE-based sponsor (hotel, airline, or tour operator), not a self-serve e-visa, and is less predictable than for e-visa-eligible nationalities.' },
-  'AE|Kenya': { kind: 'eligibility', note: 'Kenyan passport holders generally need either a valid residence permit from a qualifying country (US, an EU state, UK, Singapore, Japan, South Korea, Australia, New Zealand, or Canada) to use the UAE’s simpler e-visa category, or UAE-based sponsor-arranged entry (hotel, airline, or tour operator) otherwise.' },
-  'AE|Ethiopia': { kind: 'eligibility', note: 'Ethiopian passport holders typically need UAE-based sponsor-arranged entry (hotel, airline, or tour operator) rather than a self-serve e-visa.' },
+  // apply the same way for these nationalities. Tourist + business: both go through the same
+  // government channel, so the same restriction applies to both.
+  'SA|Nigeria': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Nigerian passport holders are reported excluded from Saudi Arabia’s tourist eVisa entirely, regardless of any other visa held — apply for a regular visit visa through the Saudi Embassy or Consulate instead of expecting the instant e-visa route.' }],
+  'SA|Egypt': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Egyptian passport holders are reported excluded from Saudi Arabia’s tourist eVisa entirely — apply for a regular visit visa through the Saudi Embassy or Consulate instead of expecting the instant e-visa route.' }],
+  'QA|Nigeria': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Nigerian passport holders need a Yellow Fever vaccination certificate in addition to the standard Hayya documents, and should expect Hayya pre-approval to be mandatory rather than optional (unlike some nationalities who can use visa-on-arrival).' }],
+  'QA|Sri Lanka': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Sri Lankan passport holders are not eligible for Qatar’s visa-on-arrival — Hayya pre-approval before travel is the only route, with no on-arrival fallback.' }],
+  'TR|Pakistan': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Pakistani passport holders can only use Turkey’s e-visa if they already hold a valid Schengen, US, UK, or Ireland visa or residence permit — without one, a sticker visa from a visa application center (15-20 working days) is required instead.' }],
+  'OM|Pakistan': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Pakistani passport holders generally cannot get Oman’s e-visa by applying directly — eligibility is usually conditional on already holding a valid residence permit in a GCC country (UAE, Saudi Arabia, Kuwait, Bahrain, or Qatar).' }],
+  'MY|Pakistan': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Pakistani passport holders are not eligible for Malaysia’s eNTRI tier — only the standard eVisa (up to 30 days) is available.' }],
+  'AE|Ghana': [
+    { kind: 'eligibility', categories: ['tourist', 'business'], note: 'Ghanaian passport holders are reported excluded from the UAE’s standard e-visa eligibility expansions — entry is typically arranged through a UAE-based sponsor (hotel, airline, or tour operator), not a self-serve e-visa, and is less predictable than for e-visa-eligible nationalities.' },
+    { kind: 'eligibility', categories: ['business'], note: 'Ghana’s own Ministry of Foreign Affairs must approve/stamp a document before it’s submitted to the UAE mission for a business visa — an extra attestation step beyond the generic business document set.' },
+  ],
+  'AE|Kenya': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Kenyan passport holders generally need either a valid residence permit from a qualifying country (US, an EU state, UK, Singapore, Japan, South Korea, Australia, New Zealand, or Canada) to use the UAE’s simpler e-visa category, or UAE-based sponsor-arranged entry (hotel, airline, or tour operator) otherwise.' }],
+  'AE|Ethiopia': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Ethiopian passport holders typically need UAE-based sponsor-arranged entry (hotel, airline, or tour operator) rather than a self-serve e-visa.' }],
 
-  // Documented, materially higher refusal rates — same process and documents, different real odds.
-  'EU|Morocco': { kind: 'scrutiny', note: 'Schengen refusal rates for Moroccan applicants run noticeably above the Schengen-wide average, most often over insufficient proof of funds or unclear ties to Morocco — a complete, well-documented application matters more than usual.' },
-  'EU|Ethiopia': { kind: 'scrutiny', note: 'Schengen refusal rates for Ethiopian applicants run substantially above the Schengen-wide average — a complete, well-documented application (funds, ties to Ethiopia, itinerary) matters more than usual.' },
-  'EU|Nigeria': { kind: 'scrutiny', note: 'Schengen refusal rates for Nigerian applicants run substantially above the Schengen-wide average — a complete, well-documented application (funds, ties to Nigeria, itinerary) matters more than usual.' },
-  'GB|Nigeria': { kind: 'scrutiny', note: 'UK visitor-visa refusal rates for Nigerian applicants run well above average — a complete, well-documented application (funds, ties to Nigeria, itinerary) matters more than usual.' },
-  'CA|Nigeria': { kind: 'scrutiny', note: 'Canadian visitor-visa refusal rates for Nigerian applicants run well above average — a complete, well-documented application (funds, ties to Nigeria, itinerary) matters more than usual.' },
+  // Documented, materially higher refusal rates — same process and documents, different real
+  // odds. Tourist/business figures are visitor-visa statistics specifically, so they're scoped to
+  // those two categories only, not silently reused for the different student-visa applicant pool.
+  'EU|Morocco': [
+    { kind: 'scrutiny', categories: ['tourist', 'business'], note: 'Schengen refusal rates for Moroccan applicants run noticeably above the Schengen-wide average, most often over insufficient proof of funds or unclear ties to Morocco — a complete, well-documented application matters more than usual.' },
+    { kind: 'eligibility', categories: ['business'], note: 'A Schengen business visa for Moroccan applicants may need invitation letters from both the host company abroad and your own employer in Morocco, rather than just one — confirm with the specific consulate.' },
+  ],
+  'EU|Ethiopia': [{ kind: 'scrutiny', categories: ['tourist', 'business'], note: 'Schengen refusal rates for Ethiopian applicants run substantially above the Schengen-wide average — a complete, well-documented application (funds, ties to Ethiopia, itinerary) matters more than usual.' }],
+  'EU|Nigeria': [
+    { kind: 'scrutiny', categories: ['tourist', 'business'], note: 'Schengen refusal rates for Nigerian applicants run substantially above the Schengen-wide average — a complete, well-documented application (funds, ties to Nigeria, itinerary) matters more than usual.' },
+    { kind: 'eligibility', categories: ['business'], note: 'A Schengen business visa for Nigerian applicants typically also needs a Tax Clearance Certificate and a Certificate of Business Incorporation, plus a recent company bank statement — beyond the generic business document set.' },
+  ],
+  'GB|Nigeria': [
+    { kind: 'scrutiny', categories: ['tourist', 'business'], note: 'UK visitor-visa refusal rates for Nigerian applicants run well above average — a complete, well-documented application (funds, ties to Nigeria, itinerary) matters more than usual.' },
+    { kind: 'scrutiny', categories: ['student'], note: 'UK student visa refusal rates for Nigerian applicants run well above average, and applicants called for a credibility interview face a notably high refusal rate at that stage — prepare thoroughly for a possible interview.' },
+  ],
+  'CA|Nigeria': [
+    { kind: 'scrutiny', categories: ['tourist', 'business'], note: 'Canadian visitor-visa refusal rates for Nigerian applicants run well above average — a complete, well-documented application (funds, ties to Nigeria, itinerary) matters more than usual.' },
+    { kind: 'scrutiny', categories: ['student'], note: 'Canada study-permit approval rates for Nigerian applicants have been reported among the lowest of any nationality — a complete, well-documented application (funds, ties, genuine study intent) matters more than usual, and approval is far from guaranteed.' },
+  ],
 
   // US visa validity/multi-entry length is set per-nationality under US reciprocity schedules —
   // the generic US content deliberately doesn't claim a specific duration; this is the one
-  // nationality (India) where a specific, well-documented figure was confirmed.
-  'US|India': { kind: 'eligibility', note: 'Indian passport holders are commonly issued a 10-year multiple-entry B1/B2 visa, though each visit’s permitted stay is set by the border officer, typically up to 6 months.' },
+  // nationality (India) where a specific, well-documented figure was confirmed. B1/B2-specific,
+  // so tourist/business only — F-1 student visas are a different visa class with their own rules.
+  'US|India': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Indian passport holders are commonly issued a 10-year multiple-entry B1/B2 visa, though each visit’s permitted stay is set by the border officer, typically up to 6 months.' }],
+
+  // US entry restrictions under Presidential Proclamation 10998 (effective 1 January 2026) —
+  // confirmed directly against university international-student-office summaries (Brown, Columbia,
+  // Stony Brook, Northeastern), not just commercial sources. These affect every visa class this
+  // catalog sells for the US (B1/B2 tourist and business, F-1 student), not just one category —
+  // this is as serious a finding as this file contains, so it's worded plainly rather than softened.
+  'US|Myanmar': [{ kind: 'eligibility', categories: ['tourist', 'business', 'student'], note: 'The United States has fully suspended visa issuance and entry for Myanmar (Burma) passport holders since 1 January 2026, with only narrow case-by-case national-interest exceptions — a new applicant should not expect to be able to get this visa at all right now. If you already hold a valid US visa issued before that date, it’s reported to still be usable, but confirm your specific situation on travel.state.gov before paying for anything.' }],
+  'US|Nigeria': [{ kind: 'eligibility', categories: ['tourist', 'business', 'student'], note: 'Under a US entry restriction in effect since 1 January 2026, Nigerian passport holders are reported to have B-1, B-2, F, and J visas suspended — covering tourist, business, and student visas alike. Confirm your specific situation on travel.state.gov before paying for anything; a valid visa issued before that date is reported to generally still be usable.' }],
+
+  // UK Student visa refusal rates vary sharply by nationality (UK Home Office data, 2025-2026
+  // reporting — figures are volatile and reported inconsistently across sources, so treat as
+  // "directionally confirmed, not a stable exact number"). Student-visa-specific, not reused from
+  // the general tourist/business refusal patterns.
+  'GB|Pakistan': [{ kind: 'scrutiny', categories: ['student'], note: 'UK student visa refusal rates for Pakistani applicants have run several times higher than the UK average in recent reporting periods — a complete, well-documented application (funds, ties, genuine study intent) matters more than usual.' }],
+  'GB|Bangladesh': [{ kind: 'scrutiny', categories: ['student'], note: 'UK student visa refusal rates for Bangladeshi applicants run well above average — a complete, well-documented application (funds, ties, genuine study intent) matters more than usual.' }],
+  'GB|Ghana': [{ kind: 'scrutiny', categories: ['student'], note: 'UK student visa refusal rates for Ghanaian applicants are among the highest of any nationality in recent reporting — a complete, well-documented application matters more than usual.' }],
+  'GB|Sri Lanka': [{ kind: 'scrutiny', categories: ['student'], note: 'UK student visa refusal rates for Sri Lankan applicants run above average — a complete, well-documented application matters more than usual.' }],
+  'GB|Kenya': [{ kind: 'scrutiny', categories: ['student'], note: 'Some reporting puts UK student visa refusal rates for Kenyan applicants very high, though on lower application volume than larger markets — treat this as a real risk to prepare for, not a precise fixed figure.' }],
+  'GB|Nepal': [{ kind: 'scrutiny', categories: ['student'], note: 'Nepali applicants have had one of the lowest UK student visa refusal rates of any nationality in recent data — a genuinely favorable starting position, though a complete application still matters.' }],
+
+  // Schengen student visa, China: a real, specific document requirement beyond the generic list
+  // (confirmed via multiple VFS Global Schengen-country financial-means checklists for China).
+  'EU|China': [{ kind: 'eligibility', categories: ['student'], note: 'If your financial sponsor is not a parent, their guarantee letter must be notarized and apostilled, and a fixed-deposit account is not accepted as proof of funds — personal bank statements covering the last 3 months are required from every applicant aged 18 or over regardless of sponsorship.' }],
+
+  // US F-1, China: a more specific, student-visa-particular version of the general China/US
+  // scrutiny pattern — named fields under extra consular screening, and a 2026 rule change.
+  'US|China': [{ kind: 'scrutiny', categories: ['student'], note: 'Chinese nationals studying in sensitive fields (e.g. semiconductors, AI, quantum computing, aerospace, advanced materials) face additional consular-stage screening that can add weeks to months of delay — factor this into how early you apply, especially for STEM graduate programs. A US rule effective September 2026 also limits F-1 status to your program’s approved length rather than an open-ended "duration of status."' }],
+
+  // Canada study permit: real, large approval-rate gaps by nationality (IRCC-sourced figures via
+  // third-party trackers — IRCC doesn't publish a standing public table by country, and figures
+  // have been volatile quarter to quarter through 2025, so treat exact percentages as indicative).
+  'CA|Bangladesh': [{ kind: 'scrutiny', categories: ['student'], note: 'Canada study-permit approval rates for Bangladeshi applicants have been reported among the lowest of any nationality — a complete, well-documented application matters more than usual, and approval is far from guaranteed.' }],
+  'CA|Ghana': [{ kind: 'scrutiny', categories: ['student'], note: 'Canada study-permit approval rates for Ghanaian applicants have been reported well below average, though figures have moved sharply from quarter to quarter — treat this as a real risk to prepare for, not a fixed number.' }],
+  'CA|China': [{ kind: 'eligibility', categories: ['student'], note: 'Canada study-permit approval rates for Chinese applicants have been reported well above the national average in recent data — a comparatively favorable starting position, though a complete application still matters.' }],
+
+  // Australia student visa (subclass 500): the Simplified Student Visa Framework's country
+  // evidence levels aren't officially published as a stable table (Home Affairs revises them
+  // periodically) — Sri Lanka's move is the clearest confirmed direction-of-change found.
+  'AU|Sri Lanka': [{ kind: 'eligibility', categories: ['student'], note: 'Sri Lanka was moved into Australia’s lower-scrutiny student-visa evidence group in an October 2025 revision — a genuinely more favorable position than several other nationalities, though a complete application still matters.' }],
+  'AU|Pakistan': [{ kind: 'scrutiny', categories: ['student'], note: 'Pakistan has historically been placed in Australia’s higher-scrutiny student-visa evidence tier — confirm the current classification, but expect to provide more extensive financial and English-proficiency evidence than for a lower-tier country.' }],
+  'AU|Nepal': [{ kind: 'scrutiny', categories: ['student'], note: 'Nepali applicants had one of the lowest Australian student-visa approval rates of any nationality in recent Home Affairs data, even lower than India’s — a thorough, well-documented application matters more than usual.' }],
+
+  // Business-visa-specific findings beyond the generic document set and the tourist-inherited
+  // eligibility notes above.
+  'SA|Kenya': [{ kind: 'eligibility', categories: ['business'], note: 'Saudi Arabia’s business visa for Kenyan applicants requires an invitation letter specifically from a Saudi-based sponsor, not just any inviting party.' }],
+  'SA|Ethiopia': [{ kind: 'eligibility', categories: ['tourist', 'business'], note: 'Saudi Arabia only resumed issuing visas to Ethiopian nationals in September 2025 after a prior suspension — confirm current eligibility before applying, and note that the business visa specifically requires sponsorship by a Saudi-based company or organization.' }],
 };
 
 /** A handful of destinations sell multiple tourist tiers (e.g. Malaysia's eNTRI vs eVisa) where
@@ -712,7 +785,7 @@ const TIER_SUPPRESSIONS: Record<string, string[]> = {
  *  different purpose-of-visit category) and adds only the generic business document/caveat set,
  *  plus the handful of real per-destination deltas above. Student is fully distinct content for
  *  the 5 destinations that actually offer it. Nationality overrides (above) are applied last, on
- *  top of whichever category content was built. */
+ *  top of whichever category content was built, filtered to the ones that declare this category. */
 function contentFor(code: string, category: VisaCategory, nationality: string): CategoryContent {
   const tourist = TOURIST_CONTENT[code] ?? { documents: TOURIST_DOCS, howToApply: [], importantThings: [] };
   let content: CategoryContent;
@@ -720,12 +793,6 @@ function contentFor(code: string, category: VisaCategory, nationality: string): 
     content = tourist;
   } else if (category === 'student') {
     content = STUDENT_CONTENT[code] ?? { documents: STUDENT_DOCS, howToApply: tourist.howToApply, importantThings: tourist.importantThings };
-    // The one student-specific nationality finding from research: materially longer/heavier
-    // visa scrutiny for Chinese nationals applying to study in the US, beyond the generic process.
-    if (code === 'US' && nationality === 'China') {
-      content = { ...content, importantThings: ['Chinese applicants should expect longer processing and additional screening than other nationalities, especially for STEM/graduate programs — factor this into how early you apply.', ...content.importantThings] };
-    }
-    return content;
   } else {
     content = {
       documents: [
@@ -737,14 +804,9 @@ function contentFor(code: string, category: VisaCategory, nationality: string): 
     };
   }
 
-  const override = NATIONALITY_OVERRIDES[`${code}|${nationality}`];
-  if (!override) return content;
-  if (override.kind === 'visaFree') {
-    // Tourism-specific exemption — doesn't carry over to a business visit, so only touches tourist content.
-    return category === 'tourist' ? { ...content, importantThings: [override.note, ...content.importantThings] } : content;
-  }
-  // eligibility/scrutiny apply to both tourist and business — same underlying government channel either way.
-  return { ...content, importantThings: [override.note, ...content.importantThings] };
+  const overrides = (NATIONALITY_OVERRIDES[`${code}|${nationality}`] ?? []).filter((o) => o.categories.includes(category));
+  if (overrides.length === 0) return content;
+  return { ...content, importantThings: [...overrides.map((o) => o.note), ...content.importantThings] };
 }
 
 const DESTINATIONS: DestinationProfile[] = [

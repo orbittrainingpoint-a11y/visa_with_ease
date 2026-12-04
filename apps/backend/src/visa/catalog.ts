@@ -4,8 +4,9 @@
 // are examples — nothing here has been confirmed with a real vendor yet, swap pricing for real
 // vendor-provided numbers before taking real payments. But entry type, validity, stay length and
 // which visa categories exist per destination are modeled on each country's actual rules for an
-// Indian passport holder (the only nationality this catalog currently covers — see
-// listNationalities()). Not every destination offers every category: a short-stay e-visa country
+// Indian passport holder; every other nationality below (see NATIONALITY_CODES) mirrors that same
+// structure as a starting template, not an individually verified claim. Not every destination
+// offers every category: a short-stay e-visa country
 // (UAE, Thailand, …) realistically can't offer a "Super Express" option on an embassy-route
 // destination (Schengen, UK, …), and student visas only exist for the handful of countries people
 // actually study in. Getting these distinctions right matters more than the pricing does — this
@@ -358,42 +359,57 @@ const DESTINATIONS: DestinationProfile[] = [
   },
 ];
 
-const NATIONALITY = 'India';
+// Nationalities this catalog covers. Picked to be broadly defensible as a set — all of these
+// generally DO need a real visa for most destinations below (unlike, say, most EU/UK/US/Japanese
+// passports, which are visa-exempt or e-visa/ETA-eligible for a very different set of countries
+// and would need their own, not-yet-modeled ruleset). Only India's numbers were individually
+// fact-checked against each destination (see the comment at the top of this file); every other
+// nationality mirrors that same pricing/processing/document structure as a starting template, not
+// a verified claim — re-check per nationality+destination pair before this goes near real money.
+const NATIONALITY_CODES: Array<[string, string]> = [
+  ['IN', 'India'], ['PK', 'Pakistan'], ['BD', 'Bangladesh'], ['NP', 'Nepal'], ['LK', 'Sri Lanka'],
+  ['BT', 'Bhutan'], ['PH', 'Philippines'], ['ID', 'Indonesia'], ['VN', 'Vietnam'], ['MM', 'Myanmar'],
+  ['KH', 'Cambodia'], ['NG', 'Nigeria'], ['EG', 'Egypt'], ['KE', 'Kenya'], ['GH', 'Ghana'],
+  ['ET', 'Ethiopia'], ['MA', 'Morocco'], ['CN', 'China'],
+];
 const CURRENCY = 'AED';
 
 function buildCatalog(): VisaSku[] {
   const skus: VisaSku[] = [];
-  for (const d of DESTINATIONS) {
-    for (const t of d.tourist.tiers) {
-      skus.push({
-        skuCode: `${d.code}_TOURIST_${t.tier.toUpperCase()}_IN`,
-        destination: d.name, region: d.region, nationality: NATIONALITY,
-        category: 'tourist', categoryLabel: 'Visit / Tourist', tier: t.tier, tierLabel: t.label,
-        stayDays: d.tourist.stayDays, validityDays: d.tourist.validityDays, entryType: d.tourist.entryType,
-        processingDays: t.processingDays, price: t.price, currency: CURRENCY,
-        documents: TOURIST_DOCS, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
-      });
-    }
-    for (const [entry, price] of Object.entries(d.business.entry) as Array<['single' | 'multiple', number]>) {
-      skus.push({
-        skuCode: `${d.code}_BUSINESS_${entry.toUpperCase()}_IN`,
-        destination: d.name, region: d.region, nationality: NATIONALITY,
-        category: 'business', categoryLabel: 'Business', tier: entry,
-        tierLabel: entry === 'single' ? 'Single entry' : 'Multiple entry',
-        stayDays: d.business.stayDays, validityDays: d.business.validityDays, entryType: entry,
-        processingDays: d.business.processingDays, price, currency: CURRENCY,
-        documents: BUSINESS_DOCS, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
-      });
-    }
-    if (d.student) {
-      skus.push({
-        skuCode: `${d.code}_STUDENT_IN`,
-        destination: d.name, region: d.region, nationality: NATIONALITY,
-        category: 'student', categoryLabel: 'Student', tier: 'standard', tierLabel: 'Standard',
-        stayDays: d.student.validityDays, validityDays: d.student.validityDays, entryType: 'multiple',
-        processingDays: d.student.processingDays, price: d.student.price, currency: CURRENCY,
-        documents: STUDENT_DOCS, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
-      });
+  for (const [natCode, nationality] of NATIONALITY_CODES) {
+    for (const d of DESTINATIONS) {
+      if (d.name === nationality) continue; // nobody needs a tourist/business/student visa for their own country
+      for (const t of d.tourist.tiers) {
+        skus.push({
+          skuCode: `${d.code}_TOURIST_${t.tier.toUpperCase()}_${natCode}`,
+          destination: d.name, region: d.region, nationality,
+          category: 'tourist', categoryLabel: 'Visit / Tourist', tier: t.tier, tierLabel: t.label,
+          stayDays: d.tourist.stayDays, validityDays: d.tourist.validityDays, entryType: d.tourist.entryType,
+          processingDays: t.processingDays, price: t.price, currency: CURRENCY,
+          documents: TOURIST_DOCS, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
+        });
+      }
+      for (const [entry, price] of Object.entries(d.business.entry) as Array<['single' | 'multiple', number]>) {
+        skus.push({
+          skuCode: `${d.code}_BUSINESS_${entry.toUpperCase()}_${natCode}`,
+          destination: d.name, region: d.region, nationality,
+          category: 'business', categoryLabel: 'Business', tier: entry,
+          tierLabel: entry === 'single' ? 'Single entry' : 'Multiple entry',
+          stayDays: d.business.stayDays, validityDays: d.business.validityDays, entryType: entry,
+          processingDays: d.business.processingDays, price, currency: CURRENCY,
+          documents: BUSINESS_DOCS, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
+        });
+      }
+      if (d.student) {
+        skus.push({
+          skuCode: `${d.code}_STUDENT_${natCode}`,
+          destination: d.name, region: d.region, nationality,
+          category: 'student', categoryLabel: 'Student', tier: 'standard', tierLabel: 'Standard',
+          stayDays: d.student.validityDays, validityDays: d.student.validityDays, entryType: 'multiple',
+          processingDays: d.student.processingDays, price: d.student.price, currency: CURRENCY,
+          documents: STUDENT_DOCS, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
+        });
+      }
     }
   }
   return skus;

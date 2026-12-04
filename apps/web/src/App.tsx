@@ -216,6 +216,14 @@ export function App() {
     return <ResetPasswordPage />;
   }
 
+  // Guest checkout: anyone can start and fill out a visa application without an account — see
+  // VisaApplicationWizard's own guest/signed-in branching. It renders standalone (no sidebar, no
+  // forced sign-in) exactly like /auth and /reset-password above, so this bypasses the session
+  // gate below rather than joining the authenticated <Routes> further down.
+  if (location.pathname === '/visa/apply') {
+    return <VisaApplicationWizard />;
+  }
+
   if (!session) {
     return <Navigate to={`/auth${demoParam ? `?demo=${demoParam}` : ''}`} replace state={{ from: location.pathname + location.search }} />;
   }
@@ -271,7 +279,6 @@ export function App() {
           <Route path="/onboarding" element={<Onboarding />} />
           <Route path="/applications" element={<Applications />} />
           <Route path="/applications/:id" element={<ApplicationDetail />} />
-          <Route path="/visa/apply" element={<VisaApplicationWizard />} />
           <Route path="/visa/orders" element={<VisaOrdersPage />} />
           <Route path="/upload" element={<UploadFlow />} />
           <Route path="/audit/:docId" element={<AuditReport />} />

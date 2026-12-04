@@ -1371,15 +1371,25 @@ export function createApp(services: Services = createServices(), options: AppOpt
   });
 
   app.get('/admin/visa-orders', requireAuth, requireRole('platform_admin'), async (_req, res, next) => {
-    try { res.json({ orders: await visaRepo.listAllOrders() }); } catch (err) { next(err); }
+    try {
+      const orders = await visaRepo.listAllOrders();
+      res.json({ orders: orders.map((o) => { const { guestAccessToken: _omit, ...rest } = o; return rest; }) });
+    } catch (err) { next(err); }
   });
 
   /** Marks an order paid by hand, for the current bank-transfer payment method — the admin
-   *  checks the bank statement for a transfer matching the order id, then confirms it here. */
+   *  checks the bank statement for a transfer matching the order id, then confirms it here.
+   *  Requires the order to already be claimed by a signed-in account: bank transfer has no API
+   *  call of its own to gate the way Razorpay's pay/create route does (requireAuth there), so
+   *  this is where "must log in before paying" is actually enforced for that payment method —
+   *  without it, a guest could type in a bank reference and never need an account at all. */
   app.post('/admin/visa-orders/:id/confirm-payment', requireAuth, requireRole('platform_admin'), async (req, res, next) => {
     try {
       const order = await visaRepo.getOrder(req.params.id as string);
       if (!order) throw notFound('Order not found');
+      if (!order.buyerUid) {
+        return res.status(409).json({ error: { code: 'ORDER_NOT_CLAIMED', message: 'This application has not been claimed by a signed-in account yet — ask the applicant to sign in before confirming payment.' } });
+      }
       order.paymentStatus = 'paid';
       order.status = 'paid';
       order.updatedAt = new Date().toISOString();

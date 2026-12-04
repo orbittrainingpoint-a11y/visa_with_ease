@@ -4,6 +4,7 @@
 // Firestore when it is configured (production), in memory otherwise (tests and local runs) — same
 // shape as the b2b module's store.ts, which this deliberately mirrors.
 
+import { randomUUID } from 'node:crypto';
 import { getStorage } from 'firebase-admin/storage';
 import { getDb } from '../services/firestore.js';
 
@@ -34,7 +35,17 @@ export type VisaOrderStatus = 'created' | 'paid' | 'assigned' | 'processing' | '
 
 export interface VisaOrder {
   id: string;
-  buyerUid: string;
+  /** null until a guest order is claimed by a signed-in account (see /visa/orders/:id/claim). */
+  buyerUid: string | null;
+  /** Mandatory contact email — the account's own email when signed in, or the address a guest typed. */
+  email: string;
+  /**
+   * Set only on a guest-created order (buyerUid null) and cleared once claimed. The guest's one
+   * way to prove "this is my order" for document uploads / status checks before they have an
+   * account — sent back as x-order-token, same shape as the /supply/:token pattern elsewhere in
+   * this app.
+   */
+  guestAccessToken?: string;
   skuCode: string;
   destination: string;
   nationality: string;
@@ -61,7 +72,7 @@ export interface VisaRepo {
   getVendor(id: string): Promise<VendorProfile | null>;
 
   createOrder(input: {
-    buyerUid: string; skuCode: string; destination: string; nationality: string;
+    buyerUid: string | null; email: string; skuCode: string; destination: string; nationality: string;
     category: string; categoryLabel: string; tierLabel: string;
     price: number; currency: string;
   }): Promise<VisaOrder>;
@@ -78,6 +89,20 @@ function nowId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/**
+ * Builds a new order from createOrder's input. Firestore's `.set()` throws on an `undefined`
+ * field, so a signed-in buyer's order must have no `guestAccessToken` key at all, not one set to
+ * `undefined` — hence the conditional spread rather than always including the field.
+ */
+function newOrder(input: Parameters<VisaRepo['createOrder']>[0]): VisaOrder {
+  const now = new Date().toISOString();
+  return {
+    id: nowId('order'), documents: {}, paymentStatus: 'unpaid', status: 'created',
+    createdAt: now, updatedAt: now, ...input,
+    ...(input.buyerUid ? {} : { guestAccessToken: randomUUID() }),
+  };
+}
+
 export function createMemoryVisaRepo(): VisaRepo {
   const vendors = new Map<string, VendorProfile>();
   const orders = new Map<string, VisaOrder>();
@@ -91,11 +116,7 @@ export function createMemoryVisaRepo(): VisaRepo {
     async listVendors() { return [...vendors.values()].map((v) => structuredClone(v)); },
     async getVendor(id) { const v = vendors.get(id); return v ? structuredClone(v) : null; },
     async createOrder(input) {
-      const now = new Date().toISOString();
-      const order: VisaOrder = {
-        id: nowId('order'), documents: {}, paymentStatus: 'unpaid', status: 'created',
-        createdAt: now, updatedAt: now, ...input,
-      };
+      const order = newOrder(input);
       orders.set(order.id, order);
       return structuredClone(order);
     },
@@ -124,11 +145,7 @@ export function createFirestoreVisaRepo(): VisaRepo {
     async listVendors() { const snap = await col.vendors.get(); return snap.docs.map((d) => d.data() as VendorProfile); },
     async getVendor(id) { const d = await col.vendors.doc(id).get(); return d.exists ? (d.data() as VendorProfile) : null; },
     async createOrder(input) {
-      const now = new Date().toISOString();
-      const order: VisaOrder = {
-        id: nowId('order'), documents: {}, paymentStatus: 'unpaid', status: 'created',
-        createdAt: now, updatedAt: now, ...input,
-      };
+      const order = newOrder(input);
       await col.orders.doc(order.id).set(order);
       return order;
     },

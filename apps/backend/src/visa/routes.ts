@@ -23,15 +23,20 @@ function clean(v: unknown, max: number): string | undefined {
   return s && s.length <= max ? s : undefined;
 }
 
-/** The shape returned to the buyer/vendor — never includes another buyer's uid or internal
- *  storage paths beyond what the viewer is entitled to see. */
+function isEmail(v: unknown): v is string {
+  return typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length <= 160;
+}
+
+/** The shape returned to the buyer/vendor — never includes another buyer's uid, the guest access
+ *  token, or internal storage paths beyond what the viewer is entitled to see. */
 function publicOrder(o: VisaOrder) {
   return {
-    id: o.id, skuCode: o.skuCode, destination: o.destination, nationality: o.nationality,
+    id: o.id, email: o.email, skuCode: o.skuCode, destination: o.destination, nationality: o.nationality,
     category: o.category, categoryLabel: o.categoryLabel, tierLabel: o.tierLabel,
     price: o.price, currency: o.currency, travelerDetails: o.travelerDetails,
     documents: { passportUploaded: !!o.documents.passportPath, photoUploaded: !!o.documents.photoPath, supportingCount: o.documents.supportingPaths?.length ?? 0 },
     paymentStatus: o.paymentStatus, status: o.status, rejectionReason: o.rejectionReason,
+    claimed: !!o.buyerUid,
     createdAt: o.createdAt, updatedAt: o.updatedAt,
   };
 }
@@ -47,9 +52,30 @@ export function visaRouter(
   documentLimiter: RequestHandler = (_req, _res, next) => next(),
 ): express.Router {
   const buyer: RequestHandler[] = [requireAuth, clientAccountOnly];
+  // clientAccountOnly reads req.user?.roles ?? [] and falls through when there's no user at all,
+  // so it's also exactly right as the ONLY gate on a guest-capable route: it still blocks a
+  // signed-in vendor/consultant/business-only account from using these, it just doesn't force a
+  // session to exist in the first place. attachAuth (mounted globally in app.ts) has already
+  // populated req.user whenever a valid bearer token is present, auth required or not.
+  const buyerOrGuest: RequestHandler[] = [clientAccountOnly];
   const vendor: RequestHandler[] = [requireAuth, requireRole('vendor')];
   const router = express.Router();
 
+  /** A signed-in buyer's own order, OR an unclaimed guest order presented with its access token
+   *  (the `x-order-token` header) — the one door a guest has into their own application before
+   *  they have an account at all. */
+  async function ownOrGuestOrder(req: Request, res: Response): Promise<VisaOrder | null> {
+    const order = await repo.getOrder(req.params.id as string);
+    if (order) {
+      if (req.user && order.buyerUid === req.user.uid) return order;
+      const token = clean(req.headers['x-order-token'], 100);
+      if (!order.buyerUid && token && order.guestAccessToken === token) return order;
+    }
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
+    return null;
+  }
+
+  /** A signed-in buyer's own order only — used where guest access must not be enough (payment). */
   async function ownOrder(req: Request, res: Response): Promise<VisaOrder | null> {
     const order = await repo.getOrder(req.params.id as string);
     if (!order || order.buyerUid !== req.user!.uid) {
@@ -84,13 +110,34 @@ export function visaRouter(
 
   // ── Buyer (signed in) ─────────────────────────────────────────────────────────────────────────
 
-  router.post('/visa/orders', buyer, wrap(async (req, res) => {
+  /**
+   * Create an order. Signed in: the normal path, buyerUid is the caller's own uid and email comes
+   * from their account. Not signed in: a guest can still apply — buyerUid stays null and an email
+   * is mandatory (the one contact point we have for them until they claim the order at checkout,
+   * see /visa/orders/:id/claim below), returned alongside a guestAccessToken the client must hold
+   * onto to reach this order again before it's claimed.
+   */
+  router.post('/visa/orders', buyerOrGuest, wrap(async (req, res) => {
     const skuCode = clean(req.body?.skuCode, 80);
     if (!skuCode) return res.status(400).json({ error: { code: 'INVALID_BODY', message: 'skuCode is required' } });
     const sku = getSku(skuCode);
     if (!sku) return res.status(404).json({ error: { code: 'SKU_NOT_FOUND', message: 'That visa product is not available' } });
+
+    let buyerUid: string | null = null;
+    let email: string;
+    if (req.user) {
+      buyerUid = req.user.uid;
+      if (!isEmail(req.user.email)) return res.status(400).json({ error: { code: 'NO_ACCOUNT_EMAIL', message: 'Your account has no email on file.' } });
+      email = req.user.email;
+    } else {
+      if (!isEmail(req.body?.email)) {
+        return res.status(400).json({ error: { code: 'EMAIL_REQUIRED', message: 'A valid email address is required to apply as a guest.' } });
+      }
+      email = req.body.email;
+    }
+
     let order = await repo.createOrder({
-      buyerUid: req.user!.uid, skuCode: sku.skuCode, destination: sku.destination,
+      buyerUid, email, skuCode: sku.skuCode, destination: sku.destination,
       nationality: sku.nationality, category: sku.category, categoryLabel: sku.categoryLabel,
       tierLabel: sku.tierLabel, price: sku.price, currency: sku.currency,
     });
@@ -103,7 +150,7 @@ export function visaRouter(
         await repo.saveOrder(order);
       }
     }
-    res.status(201).json({ order: publicOrder(order) });
+    res.status(201).json({ order: publicOrder(order), guestAccessToken: order.guestAccessToken ?? null });
   }));
 
   router.get('/visa/orders', buyer, wrap(async (req, res) => {
@@ -111,12 +158,39 @@ export function visaRouter(
     res.json({ orders: orders.map(publicOrder) });
   }));
 
-  router.get('/visa/orders/:id', buyer, wrap(async (req, res) => {
-    const order = await ownOrder(req, res);
+  router.get('/visa/orders/:id', buyerOrGuest, wrap(async (req, res) => {
+    const order = await ownOrGuestOrder(req, res);
     if (!order) return;
     let issuedDocumentUrl: string | null = null;
     if (order.status === 'issued' && order.issuedDocumentPath) issuedDocumentUrl = await getVisaFileUrl(order.issuedDocumentPath);
     res.json({ order: publicOrder(order), issuedDocumentUrl });
+  }));
+
+  /**
+   * A signed-in buyer claims a guest order at checkout — "when going to pay then they have to
+   * login": the wizard shows an inline sign-in/sign-up gate at the payment step, and once that
+   * succeeds it calls this with the guestAccessToken it already holds to attach the order to the
+   * now-authenticated account. Idempotent if the caller already owns it; a 403 on anything else
+   * (wrong token, or someone else's order) rather than letting a guessed id/token pair through.
+   */
+  router.post('/visa/orders/:id/claim', requireAuth, clientAccountOnly, wrap(async (req, res) => {
+    const order = await repo.getOrder(req.params.id as string);
+    if (!order) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
+    if (order.buyerUid) {
+      if (order.buyerUid !== req.user!.uid) {
+        return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'This application belongs to a different account.' } });
+      }
+      return res.json({ order: publicOrder(order) });
+    }
+    const token = clean(req.body?.guestAccessToken, 100);
+    if (!token || order.guestAccessToken !== token) {
+      return res.status(403).json({ error: { code: 'INVALID_TOKEN', message: 'Could not verify this application.' } });
+    }
+    order.buyerUid = req.user!.uid;
+    delete order.guestAccessToken; // Firestore's .set() rejects an explicit `undefined` value — delete the key instead.
+    order.updatedAt = new Date().toISOString();
+    await repo.saveOrder(order);
+    res.json({ order: publicOrder(order) });
   }));
 
   /**
@@ -125,8 +199,8 @@ export function visaRouter(
    * pipeline for authenticity signals shown to the buyer — informational only, never a decision
    * gate: a vendor, not this heuristic, decides whether a document is acceptable.
    */
-  router.post('/visa/orders/:id/documents', buyer, documentLimiter, wrap(async (req, res) => {
-    const order = await ownOrder(req, res);
+  router.post('/visa/orders/:id/documents', buyerOrGuest, documentLimiter, wrap(async (req, res) => {
+    const order = await ownOrGuestOrder(req, res);
     if (!order) return;
     const kind = clean(req.body?.kind, 20);
     if (!kind || !['passport', 'photo', 'supporting'].includes(kind)) {
@@ -158,7 +232,7 @@ export function visaRouter(
    * independent of whether Razorpay keys exist, so flipping it back on later needs no code
    * change. Bank details are env-driven, never hardcoded, and openly say when they're unset.
    */
-  router.get('/visa/payment-info', buyer, wrap(async (_req, res) => {
+  router.get('/visa/payment-info', wrap(async (_req, res) => {
     const method = process.env.PAYMENT_METHOD === 'razorpay' && isRazorpayConfigured() ? 'razorpay' : 'bank_transfer';
     res.json({
       method,
@@ -217,8 +291,10 @@ export function visaRouter(
     const orders = await repo.listOrdersForVendor(vendorId);
     // A vendor working the order needs the full traveler/document picture to actually process
     // it with immigration — unlike the consultant/access-grant pattern, assignment itself is the
-    // authorization here, so publicOrder's redacted shape isn't used for this view.
-    res.json({ orders });
+    // authorization here, so publicOrder's redacted shape isn't used for this view. The guest
+    // access token is the one exception: a paid, assigned order is always already claimed (pay
+    // requires login), so it's never actually set here, but it's still not this viewer's secret to see.
+    res.json({ orders: orders.map((o) => { const { guestAccessToken: _omit, ...rest } = o; return rest; }) });
   }));
 
   router.post('/vendor/orders/:id/status', vendor, documentLimiter, wrap(async (req, res) => {

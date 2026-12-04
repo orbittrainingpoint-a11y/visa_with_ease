@@ -13,6 +13,7 @@ import {
   ArrowLeft, CheckCircle2, Clock, FileCheck2, FileText, MapPin, Plane, Search, Share2, ShieldCheck,
   Star, Upload, UserPlus, Users, XCircle,
 } from 'lucide-react';
+import type { AuthSessionResponse } from '@visaiq/contracts';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:3001';
 const SESSION_KEY = 'visaiq.session';
@@ -25,18 +26,26 @@ function tokenFrom(key: string): string | null {
   } catch { return null; }
 }
 
-async function api<T>(sessionKey: string, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+/** The signed-in buyer's own email, straight from the stored session — null for a guest. */
+function sessionEmail(): string | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? ((JSON.parse(raw)?.user?.email as string) ?? null) : null;
+  } catch { return null; }
+}
+
+async function api<T>(sessionKey: string, path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   const t = tokenFrom(sessionKey);
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
-    headers: { 'content-type': 'application/json', ...(t ? { authorization: `Bearer ${t}` } : {}) },
+    headers: { 'content-type': 'application/json', ...(t ? { authorization: `Bearer ${t}` } : {}), ...(init.headers ?? {}) },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(payload?.error?.message ?? `Request failed (${res.status})`), { code: payload?.error?.code, status: res.status });
   return payload as T;
 }
-const buyerApi = <T,>(path: string, init?: { method?: string; body?: unknown }) => api<T>(SESSION_KEY, path, init);
+const buyerApi = <T,>(path: string, init?: { method?: string; body?: unknown; headers?: Record<string, string> }) => api<T>(SESSION_KEY, path, init);
 const vendorApi = <T,>(path: string, init?: { method?: string; body?: unknown }) => api<T>(VENDOR_SESSION_KEY, path, init);
 
 function fileToBase64(file: File): Promise<string> {
@@ -583,12 +592,59 @@ export function VisaDestinationPage() {
   );
 }
 
-// ─── Application wizard (requires the buyer's normal sign-in — rendered inside the authenticated app) ───
+// ─── Application wizard — anyone can apply as a guest (email mandatory); paying requires signing
+// in or creating a free account, which claims the guest application onto it. Rendered standalone
+// (see App.tsx: /visa/apply bypasses the authenticated-shell gate), so it works identically for a
+// guest and an already-signed-in buyer. ────────────────────────────────────────────────────────
 
 type WizardStep = 1 | 2 | 3 | 4;
 const WIZARD_STEPS: Array<[WizardStep, string]> = [
   [1, 'Traveler & passport'], [2, 'Photo & documents'], [3, 'Review'], [4, 'Payment'],
 ];
+
+/** The payment-step sign-in/sign-up gate. Collects just enough to satisfy /auth/session or
+ *  /auth/register (which also age-gates signup — a real, existing requirement, not new here). */
+function PaymentAuthGate({ guestEmail, onAuthed }: { guestEmail: string; onAuthed: () => void }) {
+  const [mode, setMode] = useState<'signup' | 'signin'>('signup');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState(guestEmail);
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    setBusy(true); setError('');
+    try {
+      const session =
+        mode === 'signin'
+          ? await api<AuthSessionResponse>(SESSION_KEY, '/auth/session', { body: { email, password, remember: true } })
+          : await api<AuthSessionResponse>(SESSION_KEY, '/auth/register', { body: { name, email, password, dateOfBirth } });
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      onAuthed();
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+
+  return (
+    <div style={{ background: '#fff', borderRadius: 16, padding: 20, textAlign: 'left' }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+        <button type="button" className={`visa-pill-ghost${mode === 'signup' ? ' active' : ''}`} onClick={() => setMode('signup')}>Create account</button>
+        <button type="button" className={`visa-pill-ghost${mode === 'signin' ? ' active' : ''}`} onClick={() => setMode('signin')}>Sign in</button>
+      </div>
+      <p style={{ ...muted, marginBottom: 14 }}>Sign in or create a free account to pay and track this application — your details above are already saved.</p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {mode === 'signup' && <label className="visa-field-label">Full name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Jane Doe" /></label>}
+        <label className="visa-field-label">Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        {mode === 'signup' && <label className="visa-field-label">Date of birth<input type="date" value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} /></label>}
+        <label className="visa-field-label">Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={mode === 'signup' ? 8 : undefined} /></label>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <button type="button" className="visa-pill-btn" style={{ justifyContent: 'center', padding: 15, fontSize: 15 }} disabled={busy} onClick={() => void submit()}>
+          {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in & continue to payment' : 'Create account & continue to payment'}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function VisaApplicationWizard() {
   const [params] = useSearchParams();
@@ -596,16 +652,23 @@ export function VisaApplicationWizard() {
   const navigate = useNavigate();
   const [step, setStep] = useState<WizardStep>(1);
   const [orderId, setOrderId] = useState<string | null>(null);
+  const [guestAccessToken, setGuestAccessToken] = useState<string | null>(null);
+  const [justAuthed, setJustAuthed] = useState(false);
+  const [authTick, setAuthTick] = useState(0);
   const [sku, setSku] = useState<VisaSku | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [traveler, setTraveler] = useState({ name: '', dateOfBirth: '', passportNumber: '', nationality: '' });
+  const [traveler, setTraveler] = useState({ name: '', dateOfBirth: '', passportNumber: '', nationality: '', email: sessionEmail() ?? '' });
   const [passportFile, setPassportFile] = useState<File | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [supportingFiles, setSupportingFiles] = useState<File[]>([]);
   const [passportAnalysis, setPassportAnalysis] = useState<{ score: number; findings: Array<{ id: string; title: string; description: string; severity: string }> } | null>(null);
   const [payNote, setPayNote] = useState('');
   const [paymentInfo, setPaymentInfo] = useState<{ method: 'bank_transfer' | 'razorpay'; bankTransfer: { bankName: string | null; accountName: string | null; accountNumber: string | null; ifscOrSwift: string | null; configured: boolean } } | null>(null);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- authTick exists purely to force this to recompute right after the inline auth gate writes a new session to localStorage.
+  const signedIn = useMemo(() => !!tokenFrom(SESSION_KEY), [authTick]);
+  const orderHeaders = !signedIn && guestAccessToken ? { 'x-order-token': guestAccessToken } : undefined;
 
   useEffect(() => {
     if (!skuCode) return;
@@ -618,18 +681,31 @@ export function VisaApplicationWizard() {
 
   if (!skuCode) return <Navigate to="/visa" replace />;
 
+  function goToOrders() {
+    // A fresh sign-in/sign-up happened inside this standalone wizard, so the authenticated app
+    // shell's own session state (read once at mount, in a completely separate component tree)
+    // doesn't know about it yet — a hard navigation remounts the app and re-reads it from
+    // localStorage. Already signed in from before entering the wizard: a normal SPA navigation.
+    if (justAuthed) window.location.href = '/visa/orders';
+    else navigate('/visa/orders');
+  }
+
   async function submitStep1() {
-    if (!traveler.name || !traveler.dateOfBirth || !traveler.passportNumber || !traveler.nationality) {
-      setError('Fill in every traveler field.'); return;
+    if (!traveler.name || !traveler.dateOfBirth || !traveler.passportNumber || !traveler.nationality || !traveler.email) {
+      setError('Fill in every field, including your email.'); return;
     }
     setBusy(true); setError('');
     try {
-      const { order } = await buyerApi<{ order: { id: string } }>('/visa/orders', { body: { skuCode, travelerDetails: traveler } });
+      const { order, guestAccessToken: newToken } = await buyerApi<{ order: { id: string }; guestAccessToken: string | null }>('/visa/orders', {
+        body: { skuCode, email: traveler.email, travelerDetails: traveler },
+      });
       setOrderId(order.id);
+      if (newToken) setGuestAccessToken(newToken);
       if (passportFile) {
         const imageBase64 = await fileToBase64(passportFile);
         const res = await buyerApi<{ analysis: typeof passportAnalysis }>(`/visa/orders/${order.id}/documents`, {
           body: { kind: 'passport', fileName: passportFile.name, mimeType: passportFile.type || 'image/jpeg', imageBase64 },
+          headers: newToken ? { 'x-order-token': newToken } : undefined,
         });
         setPassportAnalysis(res.analysis ?? null);
       }
@@ -643,14 +719,32 @@ export function VisaApplicationWizard() {
     try {
       if (photoFile) {
         const imageBase64 = await fileToBase64(photoFile);
-        await buyerApi(`/visa/orders/${orderId}/documents`, { body: { kind: 'photo', fileName: photoFile.name, mimeType: photoFile.type || 'image/jpeg', imageBase64 } });
+        await buyerApi(`/visa/orders/${orderId}/documents`, { body: { kind: 'photo', fileName: photoFile.name, mimeType: photoFile.type || 'image/jpeg', imageBase64 }, headers: orderHeaders });
       }
       for (const f of supportingFiles) {
         const imageBase64 = await fileToBase64(f);
-        await buyerApi(`/visa/orders/${orderId}/documents`, { body: { kind: 'supporting', fileName: f.name, mimeType: f.type || 'application/pdf', imageBase64 } });
+        await buyerApi(`/visa/orders/${orderId}/documents`, { body: { kind: 'supporting', fileName: f.name, mimeType: f.type || 'application/pdf', imageBase64 }, headers: orderHeaders });
       }
       setStep(3);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+
+  async function claimAfterAuth() {
+    setError('');
+    try {
+      if (orderId && guestAccessToken) {
+        await buyerApi(`/visa/orders/${orderId}/claim`, { body: { guestAccessToken } });
+        setGuestAccessToken(null);
+      }
+    } catch (e) {
+      // Sign-in/sign-up itself already succeeded (PaymentAuthGate only calls this after that) —
+      // only the order-claim step failed, so still reflect "signed in" below and surface this
+      // separately rather than silently stranding them on the auth gate despite having an account now.
+      setError((e as Error).message);
+    } finally {
+      setJustAuthed(true);
+      setAuthTick((t) => t + 1);
+    }
   }
 
   async function pay() {
@@ -671,7 +765,7 @@ export function VisaApplicationWizard() {
                 await buyerApi(`/visa/orders/${orderId}/pay/verify`, {
                   body: { razorpayOrderId: response.razorpay_order_id, razorpayPaymentId: response.razorpay_payment_id, razorpaySignature: response.razorpay_signature },
                 });
-                navigate('/visa/orders');
+                goToOrders();
                 resolve();
               } catch (e) { reject(e); }
             },
@@ -720,6 +814,12 @@ export function VisaApplicationWizard() {
               <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>We'll use these exactly as they appear in the passport.</p>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'left' }}>
+              {!signedIn && (
+                <p style={{ ...muted, fontSize: 12.5, background: '#EFF6FF', borderRadius: 10, padding: '10px 12px' }}>
+                  Applying as a guest — no account needed yet. You'll sign in or create one at the payment step to track this application.
+                </p>
+              )}
+              <label className="visa-field-label">Email{!signedIn && ' (required — we’ll send your confirmation here)'}<input type="email" value={traveler.email} onChange={(e) => setTraveler({ ...traveler, email: e.target.value })} placeholder="e.g. jane@example.com" /></label>
               <label className="visa-field-label">Full name (as on passport)<input value={traveler.name} onChange={(e) => setTraveler({ ...traveler, name: e.target.value })} placeholder="e.g. Jane Doe" /></label>
               <label className="visa-field-label">Date of birth<input type="date" value={traveler.dateOfBirth} onChange={(e) => setTraveler({ ...traveler, dateOfBirth: e.target.value })} /></label>
               <label className="visa-field-label">Passport number<input value={traveler.passportNumber} onChange={(e) => setTraveler({ ...traveler, passportNumber: e.target.value })} placeholder="e.g. M1234567" /></label>
@@ -790,26 +890,32 @@ export function VisaApplicationWizard() {
               <h1 style={{ fontSize: 23, marginBottom: 8 }}>Pay and submit</h1>
               <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>{traveler.name} · {traveler.nationality} · passport {traveler.passportNumber}</p>
             </div>
-            {payNote && <p style={{ ...muted, color: '#92400E', marginBottom: 14 }}>{payNote}</p>}
-            {paymentInfo?.method === 'razorpay' ? (
-              <button type="button" className="visa-pill-btn" style={{ width: '100%', justifyContent: 'center', padding: 16, fontSize: 16 }} disabled={busy} onClick={() => void pay()}>{busy ? 'Opening payment…' : 'Pay and submit'}</button>
+            {!signedIn ? (
+              <PaymentAuthGate guestEmail={traveler.email} onAuthed={() => void claimAfterAuth()} />
             ) : (
-              <div style={{ background: '#fff', borderRadius: 16, padding: 20, textAlign: 'left' }}>
-                <strong style={{ fontSize: 14 }}>Pay by bank transfer</strong>
-                {paymentInfo?.bankTransfer.configured ? (
-                  <p style={{ fontSize: 13.5, color: '#5B6472', margin: '10px 0 0', lineHeight: 1.7 }}>
-                    {paymentInfo.bankTransfer.bankName} · {paymentInfo.bankTransfer.accountName}<br />
-                    Account: {paymentInfo.bankTransfer.accountNumber} · {paymentInfo.bankTransfer.ifscOrSwift}<br />
-                    Use order reference <strong>{orderId}</strong> so we can match your transfer.
-                  </p>
+              <>
+                {payNote && <p style={{ ...muted, color: '#92400E', marginBottom: 14 }}>{payNote}</p>}
+                {paymentInfo?.method === 'razorpay' ? (
+                  <button type="button" className="visa-pill-btn" style={{ width: '100%', justifyContent: 'center', padding: 16, fontSize: 16 }} disabled={busy} onClick={() => void pay()}>{busy ? 'Opening payment…' : 'Pay and submit'}</button>
                 ) : (
-                  <p style={{ fontSize: 13.5, color: '#5B6472', margin: '10px 0 0' }}>Bank transfer details are being finalized — our team will reach out with payment instructions for order <strong>{orderId}</strong>.</p>
+                  <div style={{ background: '#fff', borderRadius: 16, padding: 20, textAlign: 'left' }}>
+                    <strong style={{ fontSize: 14 }}>Pay by bank transfer</strong>
+                    {paymentInfo?.bankTransfer.configured ? (
+                      <p style={{ fontSize: 13.5, color: '#5B6472', margin: '10px 0 0', lineHeight: 1.7 }}>
+                        {paymentInfo.bankTransfer.bankName} · {paymentInfo.bankTransfer.accountName}<br />
+                        Account: {paymentInfo.bankTransfer.accountNumber} · {paymentInfo.bankTransfer.ifscOrSwift}<br />
+                        Use order reference <strong>{orderId}</strong> so we can match your transfer.
+                      </p>
+                    ) : (
+                      <p style={{ fontSize: 13.5, color: '#5B6472', margin: '10px 0 0' }}>Bank transfer details are being finalized — our team will reach out with payment instructions for order <strong>{orderId}</strong>.</p>
+                    )}
+                  </div>
                 )}
-              </div>
+                <button type="button" className="visa-ghost-btn" style={{ display: 'block', margin: '12px auto 0' }} onClick={goToOrders}>
+                  {paymentInfo?.method === 'razorpay' ? 'Finish later — go to My Applications' : "I've made the transfer — go to My Applications"}
+                </button>
+              </>
             )}
-            <button type="button" className="visa-ghost-btn" style={{ display: 'block', margin: '12px auto 0' }} onClick={() => navigate('/visa/orders')}>
-              {paymentInfo?.method === 'razorpay' ? 'Finish later — go to My Applications' : "I've made the transfer — go to My Applications"}
-            </button>
           </>
         )}
       </div>

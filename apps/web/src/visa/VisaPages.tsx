@@ -69,9 +69,11 @@ const CATEGORIES: Array<[VisaCategory, string]> = [
 interface VisaSku {
   skuCode: string; destination: string; region: string; nationality: string;
   category: VisaCategory; categoryLabel: string; tier: string; tierLabel: string;
+  routeType: 'evisa' | 'embassy';
   stayDays: number; validityDays: number; entryType: string; processingDays: string;
   price: number; currency: string; documents: string[]; howToApply: string[]; importantThings: string[];
   faqs: Array<{ q: string; a: string }>;
+  priceNotes: Array<{ label: string; detail: string }>;
   imageUrl: string; imageUrlLarge: string;
 }
 
@@ -510,10 +512,8 @@ export function VisaDestinationPage() {
               {tab === 'about' && (
                 <div style={{ display: 'grid', gap: 18 }}>
                   <p style={muted}>
-                    Apply for your {destination} {selected.categoryLabel.toLowerCase()} visa online — upload your documents, pick
-                    a {selected.category === 'tourist' ? 'processing speed' : selected.category === 'business' ? 'entry type' : 'course start date'}, and
-                    pay securely. Once your payment is confirmed, one of our vetted vendor partners submits your application and
-                    manages it through to issuance.
+                    {selected.howToApply[0]} Once you pay here, one of our vetted vendor partners takes over your application
+                    and manages it with {destination}'s immigration authority through to issuance.
                   </p>
                   <div className="visa-fact-grid">
                     <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Processing</p><strong style={{ fontSize: 16 }}>{selected.processingDays} days</strong></div>
@@ -521,22 +521,17 @@ export function VisaDestinationPage() {
                     <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Stay</p><strong style={{ fontSize: 16 }}>{selected.stayDays} days</strong></div>
                     <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Entry</p><strong style={{ fontSize: 16 }}>{selected.entryType === 'single' ? 'Single' : 'Multiple'}</strong></div>
                     <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Price from</p><strong style={{ fontSize: 16 }}>{tiers[0].currency} {tiers[0].price}</strong></div>
-                    <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Visa type</p><strong style={{ fontSize: 16 }}>{selected.categoryLabel}</strong></div>
+                    <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Applied via</p><strong style={{ fontSize: 16 }}>{selected.routeType === 'evisa' ? 'E-visa' : 'Embassy / VAC'}</strong></div>
                   </div>
                 </div>
               )}
 
               {tab === 'price' && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 12 }}>
-                  {[
-                    ['Government visa fee', "The official fee charged by the destination's immigration authority."],
-                    ['Service fee', 'Covers application review and handling by our vendor partner.'],
-                    ['Application tracking', 'Stay updated from your account and by email.'],
-                    ['Support', 'Reachable if anything needs attention before submission.'],
-                  ].map(([k, v]) => (
-                    <div key={k} className="visa-fact-card">
-                      <strong style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={14} color="#0EA772" />{k}</strong>
-                      <p style={{ ...muted, marginTop: 6 }}>{v}</p>
+                  {selected.priceNotes.map(({ label, detail }) => (
+                    <div key={label} className="visa-fact-card">
+                      <strong style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={14} color="#0EA772" />{label}</strong>
+                      <p style={{ ...muted, marginTop: 6 }}>{detail}</p>
                     </div>
                   ))}
                 </div>

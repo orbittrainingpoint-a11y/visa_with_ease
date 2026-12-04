@@ -38,6 +38,11 @@ export interface Faq {
   a: string;
 }
 
+export interface PriceNote {
+  label: string;
+  detail: string;
+}
+
 export interface VisaSku {
   skuCode: string;
   destination: string;       // display name, matches what the search form sends
@@ -47,6 +52,7 @@ export interface VisaSku {
   categoryLabel: string;
   tier: string;              // a category-specific variant key: speed tier for tourist, entry type for business, 'standard' for student
   tierLabel: string;
+  routeType: RouteType;
   stayDays: number;
   validityDays: number;
   entryType: 'single' | 'multiple';
@@ -57,6 +63,7 @@ export interface VisaSku {
   howToApply: string[];
   importantThings: string[];
   faqs: Faq[];
+  priceNotes: PriceNote[];
   imageUrl: string;          // card-sized photo
   imageUrlLarge: string;     // hero-banner-sized photo
 }
@@ -74,7 +81,13 @@ interface DestinationProfile {
   code: string;
   name: string;
   region: string;
+  /** Tourist (and, per research, business — same channel as tourism) route. */
   routeType: RouteType;
+  /** Only set where research found the STUDENT visa genuinely uses a different route than
+   *  tourist/business — e.g. Turkey, Thailand, Malaysia, Sri Lanka, Japan and Egypt all sell an
+   *  e-visa for tourists, but their real student-visa process requires an embassy/consulate visit
+   *  (see STUDENT_CONTENT's howToApply for each). Falls back to `routeType` when unset. */
+  studentRouteType?: RouteType;
   imageUrl: string;
   imageUrlLarge: string;
   tourist: {
@@ -1213,6 +1226,42 @@ function buildFaqs(opts: {
   return [...faqs, ...SERVICE_FAQS];
 }
 
+/** A handful of destinations' student visas carry a real, separate mandatory government fee that
+ *  our placeholder price doesn't include — flagging it where research actually surfaced one
+ *  (not invented for every destination). Sourced from the same facts already in STUDENT_CONTENT
+ *  above (e.g. the US SEVIS/MRV split, the UK's Immigration Health Surcharge). */
+const STUDENT_EXTRA_FEE_NOTE: Record<string, string> = {
+  US: 'The SEVIS I-901 fee is a separate mandatory payment to the US government, paid before your visa interview — it is not included in the price shown here.',
+  GB: 'The Immigration Health Surcharge is a separate mandatory payment made as part of your UK visa application — it is not included in the price shown here.',
+  AU: 'Overseas Student Health Cover (OSHC), purchased for your full stay before applying, is a separate mandatory cost — it is not included in the price shown here.',
+  SG: 'Singapore’s ICA charges its own processing fee and a separate issuance fee once your Student’s Pass is approved — these are not included in the price shown here.',
+  MY: 'Malaysia’s EMGS charges its own approval and visa fees on top of the visa itself — confirm the current amount with your institution; these are not included in the price shown here.',
+  KE: 'Kenya’s entry eTA/eVisa is a separate fee from the Student Pass itself — it is not included in the price shown here.',
+  EG: 'Egypt’s post-arrival residence permit carries its own fee, separate from the entry visa — it is not included in the price shown here.',
+};
+
+/** Real, route-aware instead of the same 4 lines on every destination. The government-fee
+ *  explanation reflects how that destination's category is actually processed (e-visa vs
+ *  embassy/consulate/VAC); student SKUs with a documented separate government fee (above) get an
+ *  extra card naming it, so buyers aren't surprised by a cost outside this price. */
+function buildPriceNotes(category: VisaCategory, routeType: RouteType, code: string): PriceNote[] {
+  const notes: PriceNote[] = [
+    {
+      label: 'Government visa fee',
+      detail: routeType === 'evisa'
+        ? 'Paid directly to this destination’s immigration e-visa system — included in the price shown.'
+        : 'Paid to the embassy, consulate, or visa application centre handling this destination — included in the price shown.',
+    },
+    { label: 'Service fee', detail: 'Covers application review and handling by our vendor partner.' },
+    { label: 'Application tracking', detail: 'Stay updated from your account and by email.' },
+    { label: 'Support', detail: 'Reachable if anything needs attention before submission.' },
+  ];
+  if (category === 'student' && STUDENT_EXTRA_FEE_NOTE[code]) {
+    notes.push({ label: 'Possible extra government fee', detail: STUDENT_EXTRA_FEE_NOTE[code] });
+  }
+  return notes;
+}
+
 const DESTINATIONS: DestinationProfile[] = [
   {
     code: 'AE', name: 'United Arab Emirates', region: 'Middle East', routeType: 'evisa',
@@ -1274,7 +1323,7 @@ const DESTINATIONS: DestinationProfile[] = [
     student: { price: 700, processingDays: '10-20', validityDays: 365 },
   },
   {
-    code: 'TR', name: 'Turkey', region: 'Middle East', routeType: 'evisa',
+    code: 'TR', name: 'Turkey', region: 'Middle East', routeType: 'evisa', studentRouteType: 'embassy',
     imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cb/Historical_peninsula_and_modern_skyline_of_Istanbul.jpg/330px-Historical_peninsula_and_modern_skyline_of_Istanbul.jpg',
     imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/c/cb/Historical_peninsula_and_modern_skyline_of_Istanbul.jpg',
     tourist: {
@@ -1327,7 +1376,7 @@ const DESTINATIONS: DestinationProfile[] = [
     student: { price: 1400, processingDays: '56-84', validityDays: 365 },
   },
   {
-    code: 'TH', name: 'Thailand', region: 'Asia Pacific', routeType: 'evisa',
+    code: 'TH', name: 'Thailand', region: 'Asia Pacific', routeType: 'evisa', studentRouteType: 'embassy',
     imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/4Y1A1159_Bangkok_%2833536795515%29.jpg/330px-4Y1A1159_Bangkok_%2833536795515%29.jpg',
     imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/7/7d/4Y1A1159_Bangkok_%2833536795515%29.jpg',
     tourist: {
@@ -1355,7 +1404,7 @@ const DESTINATIONS: DestinationProfile[] = [
     student: { price: 600, processingDays: '10-20', validityDays: 365 },
   },
   {
-    code: 'MY', name: 'Malaysia', region: 'Asia Pacific', routeType: 'evisa',
+    code: 'MY', name: 'Malaysia', region: 'Asia Pacific', routeType: 'evisa', studentRouteType: 'embassy',
     imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Bukit_Bintang_junction_in_2024_2.jpg/330px-Bukit_Bintang_junction_in_2024_2.jpg',
     imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Bukit_Bintang_junction_in_2024_2.jpg/1600px-Bukit_Bintang_junction_in_2024_2.jpg',
     // eNTRI and eVisa are genuinely different products, not one generic tier: eNTRI is a shorter
@@ -1385,7 +1434,7 @@ const DESTINATIONS: DestinationProfile[] = [
     student: { price: 1100, processingDays: '14-28', validityDays: 365 },
   },
   {
-    code: 'LK', name: 'Sri Lanka', region: 'Asia Pacific', routeType: 'evisa',
+    code: 'LK', name: 'Sri Lanka', region: 'Asia Pacific', routeType: 'evisa', studentRouteType: 'embassy',
     imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Sigiriya_%28141688197%29.jpeg/330px-Sigiriya_%28141688197%29.jpeg',
     imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/e/e6/Sigiriya_%28141688197%29.jpeg',
     tourist: {
@@ -1396,7 +1445,7 @@ const DESTINATIONS: DestinationProfile[] = [
     student: { price: 550, processingDays: '14-90', validityDays: 365 },
   },
   {
-    code: 'JP', name: 'Japan', region: 'Asia Pacific', routeType: 'evisa',
+    code: 'JP', name: 'Japan', region: 'Asia Pacific', routeType: 'evisa', studentRouteType: 'embassy',
     imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg/330px-View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg',
     imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg/1600px-View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg',
     tourist: {
@@ -1432,7 +1481,7 @@ const DESTINATIONS: DestinationProfile[] = [
     student: { price: 1600, processingDays: '28-42', validityDays: 365 },
   },
   {
-    code: 'EG', name: 'Egypt', region: 'Africa', routeType: 'evisa',
+    code: 'EG', name: 'Egypt', region: 'Africa', routeType: 'evisa', studentRouteType: 'embassy',
     imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Pyramids_of_the_Giza_Necropolis.jpg/330px-Pyramids_of_the_Giza_Necropolis.jpg',
     imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Pyramids_of_the_Giza_Necropolis.jpg/1600px-Pyramids_of_the_Giza_Necropolis.jpg',
     tourist: {
@@ -1535,6 +1584,7 @@ function buildCatalog(): VisaSku[] {
           skuCode: `${d.code}_TOURIST_${t.tier.toUpperCase()}_${natCode}`,
           destination: d.name, region: d.region, nationality,
           category: 'tourist', categoryLabel: 'Visit / Tourist', tier: t.tier, tierLabel: t.label,
+          routeType: d.routeType,
           stayDays: d.tourist.stayDays, validityDays: d.tourist.validityDays, entryType: d.tourist.entryType,
           processingDays: t.processingDays, price: t.price, currency: CURRENCY,
           ...touristContent,
@@ -1543,6 +1593,7 @@ function buildCatalog(): VisaSku[] {
             entryType: d.tourist.entryType, stayDays: d.tourist.stayDays, validityDays: d.tourist.validityDays,
             processingDays: t.processingDays, content: touristContent, overrideNotes: touristOverrideNotes,
           }),
+          priceNotes: buildPriceNotes('tourist', d.routeType, d.code),
           imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
@@ -1554,6 +1605,7 @@ function buildCatalog(): VisaSku[] {
           destination: d.name, region: d.region, nationality,
           category: 'business', categoryLabel: 'Business', tier: entry,
           tierLabel: entry === 'single' ? 'Single entry' : 'Multiple entry',
+          routeType: d.routeType,
           stayDays: d.business.stayDays, validityDays: d.business.validityDays, entryType: entry,
           processingDays: d.business.processingDays, price, currency: CURRENCY,
           ...businessContent,
@@ -1562,24 +1614,28 @@ function buildCatalog(): VisaSku[] {
             entryType: entry, stayDays: d.business.stayDays, validityDays: d.business.validityDays,
             processingDays: d.business.processingDays, content: businessContent, overrideNotes: businessOverrideNotes,
           }),
+          priceNotes: buildPriceNotes('business', d.routeType, d.code),
           imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
       if (d.student) {
         const studentContent = contentFor(d.code, 'student', nationality);
         const studentOverrideNotes = overrideNotesFor(d.code, 'student', nationality);
+        const studentRoute = d.studentRouteType ?? d.routeType;
         skus.push({
           skuCode: `${d.code}_STUDENT_${natCode}`,
           destination: d.name, region: d.region, nationality,
           category: 'student', categoryLabel: 'Student', tier: 'standard', tierLabel: 'Standard',
+          routeType: studentRoute,
           stayDays: d.student.validityDays, validityDays: d.student.validityDays, entryType: 'multiple',
           processingDays: d.student.processingDays, price: d.student.price, currency: CURRENCY,
           ...studentContent,
           faqs: buildFaqs({
-            destination: d.name, routeType: d.routeType, category: 'student',
+            destination: d.name, routeType: studentRoute, category: 'student',
             entryType: 'multiple', stayDays: d.student.validityDays, validityDays: d.student.validityDays,
             processingDays: d.student.processingDays, content: studentContent, overrideNotes: studentOverrideNotes,
           }),
+          priceNotes: buildPriceNotes('student', studentRoute, d.code),
           imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }

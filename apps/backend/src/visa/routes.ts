@@ -28,6 +28,7 @@ function clean(v: unknown, max: number): string | undefined {
 function publicOrder(o: VisaOrder) {
   return {
     id: o.id, skuCode: o.skuCode, destination: o.destination, nationality: o.nationality,
+    category: o.category, categoryLabel: o.categoryLabel, tierLabel: o.tierLabel,
     price: o.price, currency: o.currency, travelerDetails: o.travelerDetails,
     documents: { passportUploaded: !!o.documents.passportPath, photoUploaded: !!o.documents.photoPath, supportingCount: o.documents.supportingPaths?.length ?? 0 },
     paymentStatus: o.paymentStatus, status: o.status, rejectionReason: o.rejectionReason,
@@ -77,7 +78,8 @@ export function visaRouter(
   router.get('/visa/catalog', wrap(async (req, res) => {
     const nationality = clean(req.query.nationality, 80);
     const destination = clean(req.query.destination, 80);
-    res.json({ skus: listCatalog(nationality, destination) });
+    const category = clean(req.query.category, 20);
+    res.json({ skus: listCatalog(nationality, destination, category) });
   }));
 
   // ── Buyer (signed in) ─────────────────────────────────────────────────────────────────────────
@@ -89,7 +91,8 @@ export function visaRouter(
     if (!sku) return res.status(404).json({ error: { code: 'SKU_NOT_FOUND', message: 'That visa product is not available' } });
     let order = await repo.createOrder({
       buyerUid: req.user!.uid, skuCode: sku.skuCode, destination: sku.destination,
-      nationality: sku.nationality, price: sku.price, currency: sku.currency,
+      nationality: sku.nationality, category: sku.category, categoryLabel: sku.categoryLabel,
+      tierLabel: sku.tierLabel, price: sku.price, currency: sku.currency,
     });
     const td = req.body?.travelerDetails;
     if (td && typeof td === 'object') {

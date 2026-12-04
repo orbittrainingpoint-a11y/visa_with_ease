@@ -38,6 +38,9 @@ export interface VisaOrder {
   skuCode: string;
   destination: string;
   nationality: string;
+  category: string;
+  categoryLabel: string;
+  tierLabel: string;
   price: number;
   currency: string;
   travelerDetails?: VisaTravelerDetails;
@@ -59,6 +62,7 @@ export interface VisaRepo {
 
   createOrder(input: {
     buyerUid: string; skuCode: string; destination: string; nationality: string;
+    category: string; categoryLabel: string; tierLabel: string;
     price: number; currency: string;
   }): Promise<VisaOrder>;
   saveOrder(order: VisaOrder): Promise<void>;

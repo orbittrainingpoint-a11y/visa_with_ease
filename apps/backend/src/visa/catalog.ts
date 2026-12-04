@@ -4,8 +4,14 @@
 // are examples — nothing here has been confirmed with a real vendor yet, swap pricing for real
 // vendor-provided numbers before taking real payments. But entry type, validity, stay length and
 // which visa categories exist per destination are modeled on each country's actual rules for an
-// Indian passport holder; every other nationality below (see NATIONALITY_CODES) mirrors that same
-// structure as a starting template, not an individually verified claim. Not every destination
+// Indian passport holder (TOURIST_CONTENT/STUDENT_CONTENT below); every other nationality (see
+// NATIONALITY_CODES) starts from that same template, then gets a real, researched override
+// wherever its actual treatment differs materially (NATIONALITY_OVERRIDES below — visa-free
+// exemptions India doesn't have, e-visa routes that don't work the same way, or documented much
+// higher refusal rates). That override set is deliberately not exhaustive: research covered the
+// highest-likelihood cases (Gulf e-visa eligibility, ASEAN exemptions, Schengen/UK/Gulf scrutiny
+// patterns), not all 17 nationalities × 23 destinations — a pair with no override listed is still
+// an unverified template copy of India's numbers, not a confirmed match. Not every destination
 // offers every category: a short-stay e-visa country
 // (UAE, Thailand, …) realistically can't offer a "Super Express" option on an embassy-route
 // destination (Schengen, UK, …), and student visas only exist for the handful of countries people
@@ -131,7 +137,7 @@ const TOURIST_CONTENT: Record<string, CategoryContent> = {
     ],
     howToApply: [
       'If you hold a valid US, UK, or Schengen visa with an entry stamp: apply online, upload documents, and pay the fee — approval is usually emailed within a few days',
-      'If not: apply for a regular visit visa through the Saudi Embassy or Consulate in India instead, which is a slower, non-instant process',
+      'If not: apply for a regular visit visa through your nearest Saudi Embassy or Consulate instead, which is a slower, non-instant process',
     ],
     importantThings: [
       "Direct e-visa eligibility is generally limited to applicants who already hold a valid US, UK, or Schengen visa with an entry stamp — most first-time Indian applicants won't qualify for the instant e-visa route",
@@ -147,12 +153,12 @@ const TOURIST_CONTENT: Record<string, CategoryContent> = {
       'Proof of funds (bank statement) and a return ticket',
     ],
     howToApply: [
-      'Many Indian nationals qualify for visa-free entry or visa-on-arrival for short tourist stays — check current eligibility first',
+      'Many travelers qualify for visa-free entry or visa-on-arrival for short tourist stays — check current eligibility for your nationality first',
       'If pre-approval is needed, register on the official Hayya platform, upload documents, and pay the fee',
       'Approval is typically emailed within 3-7 business days',
     ],
     importantThings: [
-      'Confirm current visa-free/visa-on-arrival eligibility before assuming pre-approval is required — rules for Indian nationals have changed in recent years',
+      'Confirm current visa-free/visa-on-arrival eligibility for your nationality before assuming pre-approval is required — rules have changed more than once in recent years',
       'Carry both digital and printed copies of any approval',
     ],
   },
@@ -169,7 +175,7 @@ const TOURIST_CONTENT: Record<string, CategoryContent> = {
       'Approval arrives by email — print it to carry with your passport, and track the application online with your passport number',
     ],
     importantThings: [
-      'Visa-on-arrival is no longer available for Indian nationals, so the e-visa must be arranged before travel',
+      'Visa-on-arrival is no longer available for most nationalities, so the e-visa must be arranged before travel',
       'Applications are online-only — the embassy does not accept physical/paper tourist visa applications',
     ],
   },
@@ -186,7 +192,7 @@ const TOURIST_CONTENT: Record<string, CategoryContent> = {
       'The eVisa is emailed once approved, typically within 3-5 business days (minimum around 72 hours) — apply at least two weeks before departure',
     ],
     importantThings: [
-      'There is no visa-free entry for Indian nationals — a visa is mandatory',
+      'There is no visa-free entry for most nationalities — a visa is mandatory',
       'Travelers who already hold a valid Schengen/US visa or US green card may instead qualify for visa-on-arrival',
       'Keep both digital and printed copies of the approval',
     ],
@@ -287,7 +293,7 @@ const TOURIST_CONTENT: Record<string, CategoryContent> = {
       'Separately complete Thailand’s Digital Arrival Card online within 3 days before arrival',
     ],
     importantThings: [
-      'Entry requirements for Indian nationals have shifted more than once recently — confirm current visa-free/e-visa/visa-on-arrival status before assuming an e-visa is required',
+      'Entry requirements have shifted more than once recently for several nationalities — confirm current visa-free/e-visa/visa-on-arrival status for your nationality before assuming an e-visa is required',
       'Visa-on-arrival remains available at some entry points as an alternative for eligible travelers',
     ],
   },
@@ -335,7 +341,7 @@ const TOURIST_CONTENT: Record<string, CategoryContent> = {
       'English translations for any non-English supporting documents',
     ],
     howToApply: [
-      'Indian nationals cannot get visa-on-arrival — a visa must be arranged before travel',
+      'Visa-on-arrival generally isn’t available — a visa must be arranged before travel',
       'Apply through an authorized visa agent rather than a self-serve government portal — check the current authorized-agent list',
       'Apply no earlier than 30 days before travel; processing is typically 3-5 working days once documents are complete',
     ],
@@ -385,7 +391,7 @@ const TOURIST_CONTENT: Record<string, CategoryContent> = {
       'Flight itinerary and hotel booking',
     ],
     howToApply: [
-      'Submitted in person at an authorized visa application centre — there is no e-visa or visa-on-arrival for Indian nationals',
+      'Submitted in person at an authorized visa application centre — there is no e-visa or visa-on-arrival for most nationalities',
       'Standard processing is commonly around 10 working days, though it can run longer',
     ],
     importantThings: [
@@ -465,12 +471,12 @@ const TOURIST_CONTENT: Record<string, CategoryContent> = {
     ],
     howToApply: [
       'Complete the DS-160 form online and pay the visa fee',
-      'Schedule an interview at a US Embassy or Consulate in India',
+      'Schedule an interview at your nearest US Embassy or Consulate',
       'Attend the in-person interview and biometrics — the consular officer decides on the spot in most cases',
     ],
     importantThings: [
       "This is not an e-visa — it's an in-person embassy interview process, and interview wait times can vary enormously by consulate and season, so factor this into trip planning well in advance",
-      'Indian nationals are commonly issued a 10-year multiple-entry visa, but each visit’s permitted stay is set by the border officer, typically up to 6 months',
+      'Visa validity and permitted multiple-entry duration vary by nationality under US reciprocity schedules — check the current reciprocity table for your passport',
       'Holding a visa does not guarantee entry — the final decision is made at the port of entry',
     ],
   },
@@ -483,7 +489,7 @@ const TOURIST_CONTENT: Record<string, CategoryContent> = {
     ],
     howToApply: [
       "Apply online through Canada's official immigration portal",
-      'Pay the visa fee and the biometrics fee, then book a biometrics appointment at a visa application centre in India',
+      'Pay the visa fee and the biometrics fee, then book a biometrics appointment at a nearby visa application centre',
       'The visa must be obtained before departure — it cannot be arranged on arrival',
     ],
     importantThings: [
@@ -500,7 +506,7 @@ const TOURIST_CONTENT: Record<string, CategoryContent> = {
       'Any prior Indian visa history, if requested',
     ],
     howToApply: [
-      "Submit the application through the Brazilian Embassy's e-consular system or the relevant Consulate-General in India — this is not a self-serve e-visa for Indian passport holders",
+      "Submit the application through the Brazilian Embassy's e-consular system or the relevant Consulate-General for your location — this is not a self-serve e-visa for most passport holders",
       'Processing takes longer than a typical e-visa destination — confirm the current timeline with the embassy',
     ],
     importantThings: [
@@ -614,24 +620,131 @@ const BUSINESS_EXTRA_IMPORTANT: Record<string, string[]> = {
 };
 const GENERIC_BUSINESS_NOTE = 'A business visa does not permit taking up paid local employment — it covers meetings, conferences and other short-term business activity only.';
 
+// ── Per-nationality overrides ──────────────────────────────────────────────────────────────────
+// Everything above (TOURIST_CONTENT etc.) was researched for an Indian passport holder; the file's
+// own disclaimer says every other nationality just mirrors that as an unverified template. These
+// overrides are the result of actually researching the other 17 nationalities against India's
+// content and keeping only what came back as a real, reasonably-confident difference — not
+// filling in all 17 × 23 destination pairs (that would need far more research than was practical
+// in one pass; see each research batch's own "not checked" lists). Anywhere not listed here still
+// honestly falls back to the unverified India-based template, exactly as before.
+//
+// Three kinds of finding, three override shapes:
+//  - visaFree: the destination is genuinely visa-free (or near enough — an arrival card, no visa
+//    at all) for this nationality, unlike India. We still sell the product (someone might want a
+//    longer stay or a different purpose than what's visa-free), but it would be dishonest to NOT
+//    say so up front — this prepends a prominent, un-missable first bullet. Tourist category only:
+//    a visa-free tourism exemption doesn't carry over to business or study.
+//  - eligibility: the e-visa/self-serve route plain doesn't work the way it does for India — a
+//    different, usually slower or sponsor-mediated process applies instead. Applies to both
+//    tourist and business, since both go through the same underlying government channel.
+//  - scrutiny: same process and documents as India, but a documented, materially higher refusal
+//    rate — doesn't change what to do, but it's dishonest to leave out. Applies to both tourist
+//    and business.
+type OverrideKind = 'visaFree' | 'eligibility' | 'scrutiny';
+interface NationalityOverride { kind: OverrideKind; note: string }
+// Key: "<destCode>|<nationality>"
+const NATIONALITY_OVERRIDES: Record<string, NationalityOverride> = {
+  // China: several mutual visa-free exemptions India doesn't have.
+  'AE|China': { kind: 'visaFree', note: 'UAE and China have a mutual visa-free exemption for ordinary passports (up to 90 days within 180) — most Chinese travelers won’t need to buy a visa for this trip at all. This product is only useful for a stay or purpose beyond what’s visa-free; confirm your plans don’t already qualify before purchasing.' },
+  'QA|China': { kind: 'visaFree', note: 'Qatar and China have a mutual visa-free exemption (up to 30 days) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify for visa-free entry before purchasing.' },
+  'SG|China': { kind: 'visaFree', note: 'Singapore and China have had a mutual visa exemption since February 2024 (up to 30 days) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'TH|China': { kind: 'visaFree', note: 'Thailand and China have had a mutual visa exemption since March 2024 (up to 30 days, within a 90-in-180 cap) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'MY|China': { kind: 'visaFree', note: 'Malaysia and China have had a mutual visa exemption since July 2025 (up to 30 days, within a 90-in-180 cap) — most Chinese travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  // Philippines: ASEAN visa-free access.
+  'TH|Philippines': { kind: 'visaFree', note: 'Philippine passport holders get visa-free entry to Thailand under the ASEAN arrangement (commonly 30 days, sometimes longer — confirm the current allowance) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'VN|Philippines': { kind: 'visaFree', note: 'Philippine passport holders get visa-free entry to Vietnam under the ASEAN arrangement (commonly up to 21 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'MY|Philippines': { kind: 'visaFree', note: 'Philippine passport holders get visa-free entry to Malaysia under the ASEAN arrangement (up to 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'SG|Philippines': { kind: 'visaFree', note: 'Philippine passport holders get visa-free entry to Singapore under the ASEAN arrangement (up to 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  // Bhutan: visa-free/lighter access at a couple of Southeast Asian destinations.
+  'TH|Bhutan': { kind: 'visaFree', note: 'Bhutanese passport holders get visa-free entry to Thailand (up to 60 days, since July 2024, extendable locally) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'SG|Bhutan': { kind: 'visaFree', note: 'Bhutanese passport holders only need Singapore’s online SG Arrival Card, not a visa — this product is not needed for an ordinary tourist visit. Confirm this before purchasing.' },
+  // Indonesia: ASEAN visa-free access.
+  'TH|Indonesia': { kind: 'visaFree', note: 'Indonesian passport holders get visa-free entry to Thailand under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'MY|Indonesia': { kind: 'visaFree', note: 'Indonesian passport holders get visa-free entry to Malaysia under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'SG|Indonesia': { kind: 'visaFree', note: 'Indonesian passport holders get visa-free entry to Singapore under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  // Vietnam (as a nationality): ASEAN visa-free access.
+  'TH|Vietnam': { kind: 'visaFree', note: 'Vietnamese passport holders get visa-free entry to Thailand under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'MY|Vietnam': { kind: 'visaFree', note: 'Vietnamese passport holders get visa-free entry to Malaysia under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'SG|Vietnam': { kind: 'visaFree', note: 'Vietnamese passport holders get visa-free entry to Singapore under the ASEAN arrangement (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  // Myanmar: visa-free/lighter access at a few Southeast Asian destinations.
+  'TH|Myanmar': { kind: 'visaFree', note: 'Myanmar passport holders get visa-free entry to Thailand (up to 14 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'SG|Myanmar': { kind: 'visaFree', note: 'Myanmar passport holders get visa-free entry to Singapore (around 30 days) — most travelers won’t need this product. Confirm your trip doesn’t already qualify before purchasing.' },
+  'MY|Myanmar': { kind: 'visaFree', note: 'Myanmar passport holders have had visa-free entry to Malaysia for short social visits (up to 14 days) since October 2025 — this is at the immigration officer’s discretion and doesn’t guarantee entry, and only covers social visits, not business. Confirm your trip qualifies before purchasing this product.' },
+
+  // Conditional/sponsor-mediated e-visa eligibility — the self-serve route India gets doesn't
+  // apply the same way for these nationalities.
+  'SA|Nigeria': { kind: 'eligibility', note: 'Nigerian passport holders are reported excluded from Saudi Arabia’s tourist eVisa entirely, regardless of any other visa held — apply for a regular visit visa through the Saudi Embassy or Consulate instead of expecting the instant e-visa route.' },
+  'SA|Egypt': { kind: 'eligibility', note: 'Egyptian passport holders are reported excluded from Saudi Arabia’s tourist eVisa entirely — apply for a regular visit visa through the Saudi Embassy or Consulate instead of expecting the instant e-visa route.' },
+  'QA|Nigeria': { kind: 'eligibility', note: 'Nigerian passport holders need a Yellow Fever vaccination certificate in addition to the standard Hayya documents, and should expect Hayya pre-approval to be mandatory rather than optional (unlike some nationalities who can use visa-on-arrival).' },
+  'QA|Sri Lanka': { kind: 'eligibility', note: 'Sri Lankan passport holders are not eligible for Qatar’s visa-on-arrival — Hayya pre-approval before travel is the only route, with no on-arrival fallback.' },
+  'TR|Pakistan': { kind: 'eligibility', note: 'Pakistani passport holders can only use Turkey’s e-visa if they already hold a valid Schengen, US, UK, or Ireland visa or residence permit — without one, a sticker visa from a visa application center (15-20 working days) is required instead.' },
+  'OM|Pakistan': { kind: 'eligibility', note: 'Pakistani passport holders generally cannot get Oman’s e-visa by applying directly — eligibility is usually conditional on already holding a valid residence permit in a GCC country (UAE, Saudi Arabia, Kuwait, Bahrain, or Qatar).' },
+  'MY|Pakistan': { kind: 'eligibility', note: 'Pakistani passport holders are not eligible for Malaysia’s eNTRI tier — only the standard eVisa (up to 30 days) is available.' },
+  'AE|Ghana': { kind: 'eligibility', note: 'Ghanaian passport holders are reported excluded from the UAE’s standard e-visa eligibility expansions — entry is typically arranged through a UAE-based sponsor (hotel, airline, or tour operator), not a self-serve e-visa, and is less predictable than for e-visa-eligible nationalities.' },
+  'AE|Kenya': { kind: 'eligibility', note: 'Kenyan passport holders generally need either a valid residence permit from a qualifying country (US, an EU state, UK, Singapore, Japan, South Korea, Australia, New Zealand, or Canada) to use the UAE’s simpler e-visa category, or UAE-based sponsor-arranged entry (hotel, airline, or tour operator) otherwise.' },
+  'AE|Ethiopia': { kind: 'eligibility', note: 'Ethiopian passport holders typically need UAE-based sponsor-arranged entry (hotel, airline, or tour operator) rather than a self-serve e-visa.' },
+
+  // Documented, materially higher refusal rates — same process and documents, different real odds.
+  'EU|Morocco': { kind: 'scrutiny', note: 'Schengen refusal rates for Moroccan applicants run noticeably above the Schengen-wide average, most often over insufficient proof of funds or unclear ties to Morocco — a complete, well-documented application matters more than usual.' },
+  'EU|Ethiopia': { kind: 'scrutiny', note: 'Schengen refusal rates for Ethiopian applicants run substantially above the Schengen-wide average — a complete, well-documented application (funds, ties to Ethiopia, itinerary) matters more than usual.' },
+  'EU|Nigeria': { kind: 'scrutiny', note: 'Schengen refusal rates for Nigerian applicants run substantially above the Schengen-wide average — a complete, well-documented application (funds, ties to Nigeria, itinerary) matters more than usual.' },
+  'GB|Nigeria': { kind: 'scrutiny', note: 'UK visitor-visa refusal rates for Nigerian applicants run well above average — a complete, well-documented application (funds, ties to Nigeria, itinerary) matters more than usual.' },
+  'CA|Nigeria': { kind: 'scrutiny', note: 'Canadian visitor-visa refusal rates for Nigerian applicants run well above average — a complete, well-documented application (funds, ties to Nigeria, itinerary) matters more than usual.' },
+
+  // US visa validity/multi-entry length is set per-nationality under US reciprocity schedules —
+  // the generic US content deliberately doesn't claim a specific duration; this is the one
+  // nationality (India) where a specific, well-documented figure was confirmed.
+  'US|India': { kind: 'eligibility', note: 'Indian passport holders are commonly issued a 10-year multiple-entry B1/B2 visa, though each visit’s permitted stay is set by the border officer, typically up to 6 months.' },
+};
+
+/** A handful of destinations sell multiple tourist tiers (e.g. Malaysia's eNTRI vs eVisa) where
+ *  research found one tier genuinely isn't available to a given nationality — rather than just
+ *  caveat it in importantThings while still selling it, the tier itself is left out. Key:
+ *  "<destCode>|<nationality>", value: the tier keys (VisaSku.tier) to drop for that pair. */
+const TIER_SUPPRESSIONS: Record<string, string[]> = {
+  'MY|Pakistan': ['entri'],
+};
+
 /** Tourist content is real and destination-specific (see TOURIST_CONTENT above). Business reuses
  *  that destination's real application procedure and caveats (true in every case research
  *  covered — business travel to a given country goes through the same channel as tourism, just a
  *  different purpose-of-visit category) and adds only the generic business document/caveat set,
  *  plus the handful of real per-destination deltas above. Student is fully distinct content for
- *  the 5 destinations that actually offer it. */
-function contentFor(code: string, category: VisaCategory): CategoryContent {
+ *  the 5 destinations that actually offer it. Nationality overrides (above) are applied last, on
+ *  top of whichever category content was built. */
+function contentFor(code: string, category: VisaCategory, nationality: string): CategoryContent {
   const tourist = TOURIST_CONTENT[code] ?? { documents: TOURIST_DOCS, howToApply: [], importantThings: [] };
-  if (category === 'tourist') return tourist;
-  if (category === 'student') return STUDENT_CONTENT[code] ?? { documents: STUDENT_DOCS, howToApply: tourist.howToApply, importantThings: tourist.importantThings };
-  return {
-    documents: [
-      ...tourist.documents,
-      ...(BUSINESS_EXTRA_DOCS[code] ?? ['Invitation letter from the host company', "Applicant's company ID or business registration", 'Cover letter stating the purpose of travel']),
-    ],
-    howToApply: tourist.howToApply,
-    importantThings: [...tourist.importantThings, ...(BUSINESS_EXTRA_IMPORTANT[code] ?? []), GENERIC_BUSINESS_NOTE],
-  };
+  let content: CategoryContent;
+  if (category === 'tourist') {
+    content = tourist;
+  } else if (category === 'student') {
+    content = STUDENT_CONTENT[code] ?? { documents: STUDENT_DOCS, howToApply: tourist.howToApply, importantThings: tourist.importantThings };
+    // The one student-specific nationality finding from research: materially longer/heavier
+    // visa scrutiny for Chinese nationals applying to study in the US, beyond the generic process.
+    if (code === 'US' && nationality === 'China') {
+      content = { ...content, importantThings: ['Chinese applicants should expect longer processing and additional screening than other nationalities, especially for STEM/graduate programs — factor this into how early you apply.', ...content.importantThings] };
+    }
+    return content;
+  } else {
+    content = {
+      documents: [
+        ...tourist.documents,
+        ...(BUSINESS_EXTRA_DOCS[code] ?? ['Invitation letter from the host company', "Applicant's company ID or business registration", 'Cover letter stating the purpose of travel']),
+      ],
+      howToApply: tourist.howToApply,
+      importantThings: [...tourist.importantThings, ...(BUSINESS_EXTRA_IMPORTANT[code] ?? []), GENERIC_BUSINESS_NOTE],
+    };
+  }
+
+  const override = NATIONALITY_OVERRIDES[`${code}|${nationality}`];
+  if (!override) return content;
+  if (override.kind === 'visaFree') {
+    // Tourism-specific exemption — doesn't carry over to a business visit, so only touches tourist content.
+    return category === 'tourist' ? { ...content, importantThings: [override.note, ...content.importantThings] } : content;
+  }
+  // eligibility/scrutiny apply to both tourist and business — same underlying government channel either way.
+  return { ...content, importantThings: [override.note, ...content.importantThings] };
 }
 
 const DESTINATIONS: DestinationProfile[] = [
@@ -929,8 +1042,10 @@ function buildCatalog(): VisaSku[] {
   for (const [natCode, nationality] of NATIONALITY_CODES) {
     for (const d of DESTINATIONS) {
       if (d.name === nationality) continue; // nobody needs a tourist/business/student visa for their own country
-      const touristContent = contentFor(d.code, 'tourist');
+      const touristContent = contentFor(d.code, 'tourist', nationality);
+      const suppressedTiers = TIER_SUPPRESSIONS[`${d.code}|${nationality}`] ?? [];
       for (const t of d.tourist.tiers) {
+        if (suppressedTiers.includes(t.tier)) continue;
         skus.push({
           skuCode: `${d.code}_TOURIST_${t.tier.toUpperCase()}_${natCode}`,
           destination: d.name, region: d.region, nationality,
@@ -940,7 +1055,7 @@ function buildCatalog(): VisaSku[] {
           ...touristContent, imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
-      const businessContent = contentFor(d.code, 'business');
+      const businessContent = contentFor(d.code, 'business', nationality);
       for (const [entry, price] of Object.entries(d.business.entry) as Array<['single' | 'multiple', number]>) {
         skus.push({
           skuCode: `${d.code}_BUSINESS_${entry.toUpperCase()}_${natCode}`,
@@ -959,7 +1074,7 @@ function buildCatalog(): VisaSku[] {
           category: 'student', categoryLabel: 'Student', tier: 'standard', tierLabel: 'Standard',
           stayDays: d.student.validityDays, validityDays: d.student.validityDays, entryType: 'multiple',
           processingDays: d.student.processingDays, price: d.student.price, currency: CURRENCY,
-          ...contentFor(d.code, 'student'), imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
+          ...contentFor(d.code, 'student', nationality), imageUrl: d.imageUrl, imageUrlLarge: d.imageUrlLarge,
         });
       }
     }

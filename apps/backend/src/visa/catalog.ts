@@ -14,8 +14,13 @@
 // an unverified template copy of India's numbers, not a confirmed match. Not every destination
 // offers every category: a short-stay e-visa country
 // (UAE, Thailand, …) realistically can't offer a "Super Express" option on an embassy-route
-// destination (Schengen, UK, …), and student visas only exist for the handful of countries people
-// actually study in. Getting these distinctions right matters more than the pricing does — this
+// destination (Schengen, UK, …). Every destination below does have a real, researched student-visa
+// process and sells a student SKU — some (EU/GB/US/CA/AU) are major study destinations with a
+// long-stay, multi-year product; others (Gulf states, Southeast Asia, Japan, Korea, Africa) have a
+// thinner but still genuine process, usually a shorter initial visa renewed annually alongside a
+// post-arrival residence-permit step — see STUDENT_CONTENT below for the real procedure per
+// country, including explicit hedging where sources disagreed on fees/validity. Getting these
+// distinctions right matters more than the pricing does — this
 // is the part a real user could be misled by. Re-verify against the destination's actual
 // immigration authority before this goes anywhere near real money.
 //
@@ -612,6 +617,321 @@ const STUDENT_CONTENT: Record<string, CategoryContent> = {
       'Australia assigns each source country an evidence level under its Simplified Student Visa Framework, which sets how much financial/English-proficiency evidence is expected — India was moved to the highest-scrutiny level in January 2026 alongside Nepal, Bangladesh and Bhutan, so a thorough, well-documented application matters more than it used to',
     ],
   },
+  AE: {
+    documents: [
+      'Admission/acceptance letter from a UAE-licensed university or college, which sponsors the visa',
+      'Passport valid for at least 6 months, plus a passport-style photograph',
+      'Proof of tuition and visa-fee payment',
+      'Proof of financial support and proof of accommodation (rental contract or university housing letter)',
+      'Medical fitness test result and fingerprints, taken at an approved UAE centre after arrival on the entry permit',
+    ],
+    howToApply: [
+      'Secure admission first — the university, not the student, files the entry-permit application with UAE immigration (GDRFA/ICP) as sponsor',
+      'Enter on the university-sponsored entry permit, then complete the medical test and biometrics inside the UAE to convert it into a residence visa',
+      'Document checklists vary by individual university — confirm the exact list with your institution’s international office',
+    ],
+    importantThings: [
+      'A UAE student visa is tied to your sponsoring university — it’s valid for one year and must be renewed annually until course completion',
+      'You cannot apply independently; a licensed university must sponsor and file the application on your behalf',
+    ],
+  },
+  SA: {
+    documents: [
+      'Admission letter from a Saudi university or institution',
+      'Educational certificates and transcripts, attested by Indian authorities (and in some cases the Saudi Embassy) before submission',
+      'Proof of financial support',
+      'Police clearance certificate, where requested by the Saudi mission',
+    ],
+    howToApply: [
+      'Secure admission to a Saudi institution first — the student visa can only be applied for after acceptance',
+      'Many universities handle the visa filing on the admitted student’s behalf once documents are submitted — confirm whether yours does',
+      'Applicants may undergo additional security clearance checks before issuance',
+    ],
+    importantThings: [
+      'A Saudi student visa does not permit paid work, other than a university-approved internship',
+      'Reported validity is commonly a short-term visa extendable by a further period — sources disagree on the exact figure, so confirm the current validity and renewal path with your university or the Saudi Embassy',
+    ],
+  },
+  QA: {
+    documents: [
+      'Admission/enrolment confirmation from the Qatari institution, which sponsors the application',
+      'Valid passport',
+      'Medical test and fingerprinting, completed as part of the post-arrival residence-permit step',
+    ],
+    howToApply: [
+      'Apply for the student entry visa online (commonly a fast turnaround) once your university has enrolled and sponsored you — print the visa and carry it when travelling',
+      'After arrival, convert the entry visa into a Residence Permit under your university’s sponsorship, typically within one month, including a medical exam and fingerprinting',
+      'Most universities manage both the visa and residence-permit steps for admitted students — confirm this with your institution',
+    ],
+    importantThings: [
+      'You may not be able to travel outside Qatar until your residence permit is issued and the ID card is received',
+      'The student visa does not cover dependents — family members need their own separate visa/permit route',
+      'Sponsored residents may need an exit permit before leaving Qatar depending on current rules — confirm with your university’s student affairs office',
+    ],
+  },
+  OM: {
+    documents: [
+      'Formal acceptance from an Omani institution authorised to host international students, which acts as visa sponsor',
+      'Valid passport and, for applicants from certain countries, a medical certificate',
+    ],
+    howToApply: [
+      'Secure admission first; your institution sponsors and typically submits the visa application for you, commonly via the Royal Oman Police online system',
+      'Processing is typically reported around 10–15 working days once the institution submits the full document set',
+    ],
+    importantThings: [
+      'Reported visa validity ranges from 1 to 2 years depending on the institution, renewable while enrolled — sources disagree, so confirm the exact term with your university',
+      'The visa does not permit full-time or part-time work; study-related internships may be allowed only with university approval',
+    ],
+  },
+  BH: {
+    documents: [
+      'Admission/enrolment confirmation from the Bahraini institution, which initiates and sponsors the entire visa application',
+      'Standard identity and financial documents requested by your specific university — the exact list varies by institution and nationality',
+    ],
+    howToApply: [
+      'You cannot apply independently — your admitting institution’s international/student-services office initiates and files the visa application on your behalf',
+      'Apply well before travel: a tourist/on-arrival visa cannot be converted into a student visa under current Bahraini rules, so the student visa must be approved before you fly',
+    ],
+    importantThings: [
+      'Reported validity varies by source (commonly cited as 1 year renewable, though some guides cite up to 5 years) — confirm the current term with your university',
+      'Fees and timelines vary by institution and nationality — always confirm the current figures directly with your university’s international office before travel',
+    ],
+  },
+  TR: {
+    documents: [
+      'Completed visa application form, valid passport, and two photographs',
+      'Confirmed return/onward flight booking',
+      'Travel/health insurance valid for your entire stay (commonly required to cover at least 90 days from arrival)',
+      'An original covering/acceptance letter from your Turkish university',
+    ],
+    howToApply: [
+      'Apply for the student entry visa at the Turkish consulate/VFS centre before travel — reported processing ranges from about 15 days to a month depending on the source, so apply early',
+      'After arrival, register with your university first, then apply for a student residence permit through the Directorate General of Migration Management — commonly required within 30 days of arrival if staying over 3 months',
+    ],
+    importantThings: [
+      'Turkey does not issue a long-stay student visa on its own — the entry visa only gets you in; the residence permit applied for after arrival is what actually authorizes your stay for the course duration',
+      'The student visa/permit does not authorize employment — a separate work permit is required to work legally',
+      'Proof-of-funds expectations are not officially fixed and vary by consulate — treat any specific figure you see as unverified and confirm with your university or the local migration office',
+    ],
+  },
+  CH: {
+    documents: [
+      'Letter of admission from the Swiss institution',
+      'Completed national (type D) visa application forms, signed by the applicant',
+      'Proof of funds for the full course — the required amount is set by the canton where you’ll live, not nationally, so confirm the figure with that canton’s migration office',
+      'Proof of accommodation in Switzerland',
+      'Academic transcripts and a short study plan/motivation letter',
+      'A signed declaration of intent to leave Switzerland after the course ends',
+    ],
+    howToApply: [
+      'Apply for a national (type D) visa at the Swiss embassy/consulate covering your jurisdiction once you have your admission letter',
+      'The embassy forwards your file to the cantonal migration office where you’ll reside — that canton decides, and the embassy only issues the visa after the canton approves',
+      'Attend an interview/biometrics appointment as instructed by the embassy or VFS centre',
+      'After arrival, register your address with the local commune (Anmeldung) within the deadline given on your permit',
+    ],
+    importantThings: [
+      'This is a cantonal decision, not a purely federal one — processing time and the exact proof-of-funds amount both depend on which canton you’re moving to, so confirm current figures with that canton rather than a generic source',
+      'For stays of 90 days or less (short exchange programs) a different, simpler type C process applies — don’t use the long-stay checklist for a short course',
+      'Budget 8–12 weeks for a decision, longer than most Schengen tourist visas, since it includes a cantonal review step',
+    ],
+  },
+  TH: {
+    documents: [
+      'Letter confirming enrolment from the institution, signed by an authorized person, with a copy of that signer’s ID/passport',
+      'For private course providers, a copy of the registration and approval letter from the Office of the Private Education Commission',
+      'Passport valid at least 6 months beyond travel date, plus a recent passport-style photo',
+      'A certified criminal record certificate from India',
+    ],
+    howToApply: [
+      'Apply for the Non-Immigrant "ED" visa at a Thai embassy/consulate in your home country before travel — the Royal Thai Consulate-General in Mumbai publishes its own checklist for Indian applicants',
+      'This is a single-entry visa valid 90 days from issuance, giving an initial 90-day stay from entry',
+      'Once in Thailand, apply at the Immigration Bureau for an extension of stay and a multiple re-entry permit if you need to travel in and out during your course',
+    ],
+    importantThings: [
+      'Document requirements and fees vary by Thai consulate — confirm the current checklist with the consulate you’ll apply at, not a generic list',
+      'Students already at bachelor’s level or above who want to stay longer after graduation should look at the separate "ED PLUS" category, which allows up to 1 extra year post-graduation',
+      'All documents are typically required in English only',
+    ],
+  },
+  VN: {
+    documents: [
+      'Visa application form, passport valid at least 6 months, and a letter/certificate of admission or enrolment verification from your Vietnamese institution',
+      'Supporting academic records confirming enrollment and qualifications, needed later for a Temporary Residence Card application',
+    ],
+    howToApply: [
+      'Secure admission first — your institution typically sponsors the DH (study) visa application',
+      'Apply for the DH visa at a Vietnamese embassy/consulate, or via Vietnam’s e-visa system if applying from outside the country for study purposes',
+      'After arrival, register your temporary residence address with the local authority immediately',
+      'If eligible and supported by your school, you may apply afterward for a Temporary Residence Card (TRC), valid 1–5 years — though approval for this is reported to be uncommon, not routine',
+    ],
+    importantThings: [
+      'A DH visa is sponsorship-based — you cannot apply independently of your host institution',
+      'Don’t assume a TRC is automatic even if your course is long — plan around renewing the DH visa itself unless your school confirms TRC sponsorship',
+      'Document checklists found online are mostly from universities or agents, not Vietnam’s Ministry of Public Security directly — confirm the current list with your sponsoring institution',
+    ],
+  },
+  MY: {
+    documents: [
+      'Official, unconditional letter of admission/offer from a Malaysian institution accredited by the Malaysian Qualifications Agency (MQA) — EMGS will not process the application otherwise',
+      'A completed health declaration form and, where required, an English-proficiency result',
+      'A pre-arrival medical report from an EMGS-registered clinic (or an English-translated report if screened elsewhere)',
+      'Passport, photographs, and the standard financial/supporting documents your institution specifies',
+    ],
+    howToApply: [
+      'Your institution submits your application through the EMGS (Education Malaysia Global Services) portal for verification and security screening',
+      'Once approved, EMGS issues an electronic Visa Approval Letter (eVAL) — print this first',
+      'With the eVAL in hand, apply separately for a Single-Entry Visa at the Malaysian High Commission (Delhi) or Consulate (Mumbai/Chennai) before travelling',
+      'After arrival, the Student Pass itself is issued/activated — this is a two-approval process (eVAL, then visa), not one step',
+    ],
+    importantThings: [
+      'Start the process 6–8 weeks before your course start date — EMGS cites 14 business days for the eVAL itself, but the total time including the embassy visa step runs longer, commonly 3–8 weeks',
+      'If your institution isn’t MQA-accredited, EMGS won’t process the application at all — confirm accreditation before paying any fees',
+      'Exact document lists vary by institution — confirm the specific set with your university’s international office',
+    ],
+  },
+  SG: {
+    documents: [
+      'Signed Terms and Conditions acknowledgment and a completed ICA medical examination report — an incomplete or non-compliant report can get your approval withdrawn',
+      'Original documents plus certified English translations for anything not already in English',
+      'eForm 16 application, filed after your school registers you in ICA’s SOLAR system',
+    ],
+    howToApply: [
+      'Your school first registers you in ICA’s SOLAR system; you then file eForm 16, typically within 2 weeks of that notice',
+      'Pay the processing fee when you submit the application, then a separate issuance fee once ICA approves your uploaded documents',
+      'If approved, print the In-Principle Approval (IPA) letter from SOLAR — this is not the Student’s Pass itself and is only valid for a limited window of around 3–4 months',
+      'After arriving in Singapore, book a "Completion of Formalities" appointment via ICA e-Service — the Pass is issued digitally by email, not as a physical card',
+    ],
+    importantThings: [
+      'Apply and get your IPA before you travel — ICA explicitly advises this because you cannot extend your stay in Singapore while processing is underway',
+      'Having an IPA does not itself extend your legal stay — the actual Pass is only confirmed after the in-person Completion of Formalities step',
+      'Fees and exact deadlines differ by institution — confirm with your specific school’s admissions/visa office',
+    ],
+  },
+  LK: {
+    documents: [
+      'Admission/offer letter from the Sri Lankan institution, used by the institution to request Ministry of Defence security clearance on your behalf',
+      'Passport with at least 12 months’ validity',
+      'Proof of funds for tuition and living costs',
+      'Certified English translations of any non-English supporting documents',
+    ],
+    howToApply: [
+      'Your institution first requests security clearance for you from the Ministry of Defence — you cannot apply before this is granted',
+      'Apply for the student visa at the Sri Lankan embassy/consulate serving your country of residence; missions won’t issue it without the Immigration Department’s prior approval from Colombo',
+      'On arrival, register for a student identity card at the designated immigration office',
+    ],
+    importantThings: [
+      'This is a two-stage approval — your institution’s security-clearance request has to clear before the visa itself can be issued, so start well before your course date',
+      'Processing estimates vary widely by source, from roughly 2 weeks to 3 months — apply at least 3 months ahead to be safe',
+    ],
+  },
+  JP: {
+    documents: [
+      'Certificate of Eligibility (CoE), obtained by your school from Japanese immigration before you can apply',
+      'Letter of admission from the school',
+      'Proof of funds showing readily accessible, not just committed, funds for tuition and living costs',
+      'Passport-style photograph',
+    ],
+    howToApply: [
+      'Your school applies for the Certificate of Eligibility (CoE) with Japanese immigration first — you cannot apply for the visa without it',
+      'Once the CoE is issued, submit it with your visa application at the Japanese embassy or a consulate',
+      'Start the process 4–8 months ahead — the CoE step alone can take 1–3 months',
+    ],
+    importantThings: [
+      'The CoE-then-visa sequence is the defining feature of this process — your own application cannot move until your school’s CoE is granted',
+      'If you’ll study at a Japanese-language institution, expect a stricter Japanese-language proficiency check as part of the process',
+    ],
+  },
+  KR: {
+    documents: [
+      'Certificate of admission/enrollment from the Korean institution',
+      'Proof of funds (tuition payment receipt and bank statement)',
+      'Passport photo (35mm x 45mm, white background)',
+      'TB test result, commonly required for Indian applicants',
+    ],
+    howToApply: [
+      'Apply for the D-2 (or D-4) student visa at a Korean embassy or consulate in your home country before travelling — it must be obtained before arrival',
+      'After arriving in Korea, register for an Alien Registration Card (ARC) at immigration, generally within 90 days',
+      'Document requirements for the ARC step vary by university — check your specific school’s international office list',
+    ],
+    importantThings: [
+      'The D-2 visa gets you into the country, but the Alien Registration Card is a separate, mandatory follow-up step after arrival — don’t treat the visa alone as "done"',
+      'ARC processing can take 2–8 weeks depending on the university/region — plan your first weeks in Korea around this',
+    ],
+  },
+  EG: {
+    documents: [
+      'Acceptance letter from a recognized Egyptian institution',
+      'Passport valid for at least 6 months from entry',
+      'Proof of funds and accommodation/travel details',
+      'Medical certificate, including an HIV-clearance requirement commonly asked of applicants',
+      'Arabic-proficiency evidence, where the program is Arabic-taught (notably at Al-Azhar and most public universities)',
+    ],
+    howToApply: [
+      'Apply at an Egyptian embassy or consulate in your country of residence with your acceptance letter and the document set',
+      'Al-Azhar applicants go through Al-Azhar’s own international-students administration, a separate track from general public-university admissions',
+      'After arrival, register with your university’s foreign-students (Wafedin) office to start your residence permit',
+    ],
+    importantThings: [
+      'The residence permit is separate from the entry visa and is arranged after arrival through your university’s foreign-students office — it’s issued for 12 months and must be renewed annually',
+      'Apply at least 3 months ahead; processing is commonly cited at 1–4 weeks once documents are complete, but can run longer',
+    ],
+  },
+  KE: {
+    documents: [
+      'Letter of admission from an approved Kenyan educational institution',
+      'Form 30, filled, signed and stamped by the institution’s authorized personnel',
+      'Copy of passport bio-data and visa/stamp page',
+      'Passport-size photo on a white background, taken within the last 6 months',
+      'Police clearance certificate from your home country',
+    ],
+    howToApply: [
+      'Apply for the Student Pass through Kenya’s eFNS portal, with your institution’s Form 30 and the rest of the document set',
+      'Separately apply for an entry eVisa/eTA to travel to Kenya — you must physically enter the country to complete the process',
+      'Once in Kenya, the Student Pass is endorsed into your passport at Nyayo House, Nairobi',
+    ],
+    importantThings: [
+      'The Student Pass and the entry eTA/eVisa are two different approvals — apply for the entry visa at least 7 working days before travel, separately from the Student Pass itself',
+      'Non-English supporting documents need translation by an embassy, public notary, or recognized institution',
+      'Minors need a legal guardian on file; renewals need certified transcripts plus the previous pass',
+    ],
+  },
+  TZ: {
+    documents: [
+      'Letter of admission/introduction from the Tanzanian institution',
+      'Valid passport',
+      'TIF1 form, filled in with copies',
+      'Proof of funds for tuition and living costs',
+    ],
+    howToApply: [
+      'Apply for the student visa online while still outside Tanzania — this is required before travel, not on arrival',
+      'Once in the country, or for a longer stay, convert to a Class C residence permit, the category covering students',
+      'Your institution will specify any additional documents it requires beyond the baseline list',
+    ],
+    importantThings: [
+      'Apply for the visa before you travel — Tanzania’s student visa is explicitly an outside-the-country application, unlike some destinations that allow conversion after arrival',
+      'Residence permits are not issued at Tanzanian embassies abroad, so budget time for the in-country permit step',
+      'Sources disagree on whether Class C permits any part-time work — don’t assume work rights without confirming with immigration directly',
+    ],
+  },
+  BR: {
+    documents: [
+      'Letter of admission from the Brazilian institution',
+      'Passport valid for the full intended stay',
+      'Proof of funds or sponsor declaration covering tuition and living costs',
+      'Proof of accommodation in Brazil',
+      'Payment receipt for the consular visa fee, paid online in advance',
+    ],
+    howToApply: [
+      'Apply for a VITEM IV (temporary study) visa at the Brazilian consulate covering your jurisdiction once you have your admission letter — a tourist visa cannot be converted to or substituted for a study visa',
+      'Pay the consular fee and book an appointment, submitting the full document set in person',
+      'After arriving in Brazil, register with the Federal Police within 90 days of arrival to get your national migrant registration (RNM/CRNM) — this step is mandatory, not optional',
+    ],
+    importantThings: [
+      'VITEM IV does not permit paid employment in Brazil — a separate work authorization is needed for any job',
+      'The post-arrival Federal Police registration has its own fee and deadline of 90 days — missing it is a real compliance risk, not a formality',
+      'Exact consular fees and processing time vary by which Brazilian consulate serves your jurisdiction and change periodically — confirm the current fee and timeline with that specific consulate before applying',
+    ],
+  },
 };
 
 /** A handful of destinations need one extra business-specific document or caveat beyond the
@@ -783,9 +1103,10 @@ const TIER_SUPPRESSIONS: Record<string, string[]> = {
  *  that destination's real application procedure and caveats (true in every case research
  *  covered — business travel to a given country goes through the same channel as tourism, just a
  *  different purpose-of-visit category) and adds only the generic business document/caveat set,
- *  plus the handful of real per-destination deltas above. Student is fully distinct content for
- *  the 5 destinations that actually offer it. Nationality overrides (above) are applied last, on
- *  top of whichever category content was built, filtered to the ones that declare this category. */
+ *  plus the handful of real per-destination deltas above. Student is fully distinct, destination-
+ *  specific content for every destination (see STUDENT_CONTENT above). Nationality overrides
+ *  (above) are applied last, on top of whichever category content was built, filtered to the ones
+ *  that declare this category. */
 function contentFor(code: string, category: VisaCategory, nationality: string): CategoryContent {
   const tourist = TOURIST_CONTENT[code] ?? { documents: TOURIST_DOCS, howToApply: [], importantThings: [] };
   let content: CategoryContent;
@@ -823,6 +1144,7 @@ const DESTINATIONS: DestinationProfile[] = [
       ],
     },
     business: { processingDays: '2-3', stayDays: 30, validityDays: 60, entry: { single: 450, multiple: 650 } },
+    student: { price: 900, processingDays: '15-30', validityDays: 365 },
   },
   {
     code: 'SA', name: 'Saudi Arabia', region: 'Middle East', routeType: 'evisa',
@@ -833,6 +1155,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '3-6', price: 895 }],
     },
     business: { processingDays: '5-7', stayDays: 90, validityDays: 365, entry: { single: 950, multiple: 1400 } },
+    student: { price: 850, processingDays: '10-20', validityDays: 180 },
   },
   {
     code: 'QA', name: 'Qatar', region: 'Middle East', routeType: 'evisa',
@@ -843,6 +1166,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '3-5', price: 195 }],
     },
     business: { processingDays: '3-5', stayDays: 30, validityDays: 30, entry: { single: 240, multiple: 380 } },
+    student: { price: 800, processingDays: '5-15', validityDays: 365 },
   },
   {
     code: 'OM', name: 'Oman', region: 'Middle East', routeType: 'evisa',
@@ -853,6 +1177,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '3-5', price: 150 }],
     },
     business: { processingDays: '3-5', stayDays: 30, validityDays: 30, entry: { single: 220, multiple: 340 } },
+    student: { price: 700, processingDays: '10-15', validityDays: 365 },
   },
   {
     code: 'BH', name: 'Bahrain', region: 'Middle East', routeType: 'evisa',
@@ -863,6 +1188,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '3-5', price: 220 }],
     },
     business: { processingDays: '3-5', stayDays: 30, validityDays: 90, entry: { single: 280, multiple: 420 } },
+    student: { price: 700, processingDays: '10-20', validityDays: 365 },
   },
   {
     code: 'TR', name: 'Turkey', region: 'Middle East', routeType: 'evisa',
@@ -873,6 +1199,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '1-3', price: 210 }],
     },
     business: { processingDays: '1-3', stayDays: 30, validityDays: 180, entry: { single: 260, multiple: 400 } },
+    student: { price: 750, processingDays: '15-30', validityDays: 365 },
   },
   {
     code: 'EU', name: 'Schengen area', region: 'Europe', routeType: 'embassy',
@@ -914,6 +1241,7 @@ const DESTINATIONS: DestinationProfile[] = [
       ],
     },
     business: { processingDays: '10-15', stayDays: 90, validityDays: 180, entry: { single: 550, multiple: 780 } },
+    student: { price: 1400, processingDays: '56-84', validityDays: 365 },
   },
   {
     code: 'TH', name: 'Thailand', region: 'Asia Pacific', routeType: 'evisa',
@@ -927,6 +1255,7 @@ const DESTINATIONS: DestinationProfile[] = [
       ],
     },
     business: { processingDays: '3-5', stayDays: 60, validityDays: 90, entry: { single: 230, multiple: 360 } },
+    student: { price: 650, processingDays: '15-30', validityDays: 90 },
   },
   {
     code: 'VN', name: 'Vietnam', region: 'Asia Pacific', routeType: 'evisa',
@@ -940,6 +1269,7 @@ const DESTINATIONS: DestinationProfile[] = [
       ],
     },
     business: { processingDays: '5-7', stayDays: 90, validityDays: 90, entry: { single: 260, multiple: 400 } },
+    student: { price: 600, processingDays: '10-20', validityDays: 365 },
   },
   {
     code: 'MY', name: 'Malaysia', region: 'Asia Pacific', routeType: 'evisa',
@@ -958,6 +1288,7 @@ const DESTINATIONS: DestinationProfile[] = [
       ],
     },
     business: { processingDays: '2-3', stayDays: 30, validityDays: 90, entry: { single: 140, multiple: 220 } },
+    student: { price: 700, processingDays: '20-40', validityDays: 365 },
   },
   {
     code: 'SG', name: 'Singapore', region: 'Asia Pacific', routeType: 'evisa',
@@ -968,6 +1299,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '2-3', price: 140 }],
     },
     business: { processingDays: '2-3', stayDays: 30, validityDays: 30, entry: { single: 190, multiple: 300 } },
+    student: { price: 1100, processingDays: '14-28', validityDays: 365 },
   },
   {
     code: 'LK', name: 'Sri Lanka', region: 'Asia Pacific', routeType: 'evisa',
@@ -978,6 +1310,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '1', price: 90 }],
     },
     business: { processingDays: '1', stayDays: 30, validityDays: 180, entry: { single: 130, multiple: 210 } },
+    student: { price: 550, processingDays: '14-90', validityDays: 365 },
   },
   {
     code: 'JP', name: 'Japan', region: 'Asia Pacific', routeType: 'evisa',
@@ -988,6 +1321,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '5-7', price: 150 }],
     },
     business: { processingDays: '5-7', stayDays: 90, validityDays: 90, entry: { single: 220, multiple: 340 } },
+    student: { price: 1300, processingDays: '30-90', validityDays: 365 },
   },
   {
     code: 'KR', name: 'South Korea', region: 'Asia Pacific', routeType: 'embassy',
@@ -998,6 +1332,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '7-10', price: 230 }],
     },
     business: { processingDays: '7-10', stayDays: 90, validityDays: 90, entry: { single: 280, multiple: 420 } },
+    student: { price: 1200, processingDays: '14-28', validityDays: 365 },
   },
   {
     code: 'AU', name: 'Australia', region: 'Asia Pacific', routeType: 'embassy',
@@ -1022,6 +1357,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '5-7', price: 170 }],
     },
     business: { processingDays: '5-7', stayDays: 30, validityDays: 90, entry: { single: 230, multiple: 350 } },
+    student: { price: 650, processingDays: '14-40', validityDays: 365 },
   },
   {
     code: 'KE', name: 'Kenya', region: 'Africa', routeType: 'evisa',
@@ -1032,6 +1368,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '3-5', price: 200 }],
     },
     business: { processingDays: '3-5', stayDays: 90, validityDays: 90, entry: { single: 260, multiple: 390 } },
+    student: { price: 600, processingDays: '14-30', validityDays: 365 },
   },
   {
     code: 'TZ', name: 'Tanzania', region: 'Africa', routeType: 'evisa',
@@ -1042,6 +1379,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '5-7', price: 220 }],
     },
     business: { processingDays: '5-7', stayDays: 90, validityDays: 90, entry: { single: 280, multiple: 420 } },
+    student: { price: 600, processingDays: '14-30', validityDays: 365 },
   },
   {
     code: 'US', name: 'United States', region: 'Americas', routeType: 'embassy',
@@ -1081,6 +1419,7 @@ const DESTINATIONS: DestinationProfile[] = [
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '15-20', price: 240 }],
     },
     business: { processingDays: '15-20', stayDays: 90, validityDays: 365, entry: { single: 300, multiple: 450 } },
+    student: { price: 900, processingDays: '15-30', validityDays: 365 },
   },
 ];
 

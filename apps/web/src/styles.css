@@ -2214,7 +2214,15 @@ main {
   padding: 20px 8px 0;
 }
 
-.visa-pill-btn {
+/* The Search/Results/Destination pages render inside PublicPage's .lp wrapper (landing.css),
+   whose own ".lp button { background: none }" reset otherwise wins on specificity (0-1-1) over a
+   bare single-class selector (0-1-0) regardless of source order — same fix landing.css's own
+   .btn-primary etc. already use: also match with an .lp prefix for 0-2-0, which beats 0-1-1
+   outright. The plain selector stays too since some of these classes (this one, .visa-pill-ghost)
+   are reused inside the application wizard, which deliberately renders outside .lp — there the
+   plain selector is the only one that ever matches, and with no competing .lp button in scope
+   there's nothing for it to lose to. */
+.visa-pill-btn, .lp .visa-pill-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -2229,7 +2237,7 @@ main {
   white-space: nowrap;
 }
 
-.visa-pill-ghost {
+.visa-pill-ghost, .lp .visa-pill-ghost {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -2242,7 +2250,7 @@ main {
   border-radius: 999px;
   cursor: pointer;
 }
-.visa-pill-ghost.active {
+.visa-pill-ghost.active, .lp .visa-pill-ghost.active {
   border-color: #0B1220;
   background: #0B1220;
   color: #fff;
@@ -2252,6 +2260,16 @@ main {
   position: relative;
   overflow: hidden;
   padding: 30px 8px 10px;
+}
+.visa-hero-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 40px;
+  align-items: center;
+}
+@media (max-width: 860px) {
+  .visa-hero-grid { grid-template-columns: 1fr; }
+  .visa-hero-collage { display: none; }
 }
 .visa-hero-glow {
   position: absolute;
@@ -2312,7 +2330,7 @@ main {
   letter-spacing: 0.02em;
 }
 
-.visa-search-submit {
+.lp .visa-search-submit {
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -2337,7 +2355,7 @@ main {
   gap: 20px;
 }
 
-.visa-dest-card {
+.lp .visa-dest-card {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -2351,7 +2369,7 @@ main {
   font-family: inherit;
   cursor: pointer;
 }
-.visa-dest-card:hover {
+.lp .visa-dest-card:hover {
   transform: translateY(-3px);
   box-shadow: 0 16px 34px rgba(15, 32, 60, 0.12);
 }
@@ -2460,7 +2478,7 @@ main {
   margin-bottom: 22px;
   border-bottom: 1px solid #EEF2F7;
 }
-.visa-tab {
+.lp .visa-tab {
   border: 0;
   background: none;
   padding: 12px 15px;
@@ -2473,7 +2491,7 @@ main {
   flex-shrink: 0;
   font-family: inherit;
 }
-.visa-tab.active {
+.lp .visa-tab.active {
   color: #0B1220;
   border-bottom-color: #1A56DB;
 }
@@ -2503,7 +2521,7 @@ main {
   gap: 16px;
 }
 
-.visa-tier {
+.lp .visa-tier {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2517,7 +2535,7 @@ main {
   text-align: left;
   width: 100%;
 }
-.visa-tier.selected {
+.lp .visa-tier.selected {
   border-color: #1A56DB;
   box-shadow: 0 6px 18px rgba(15, 32, 60, 0.08);
 }

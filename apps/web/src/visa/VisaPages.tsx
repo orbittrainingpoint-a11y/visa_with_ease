@@ -185,6 +185,18 @@ export function VisaSearchPage() {
 
   const regionGroups = useMemo(() => groupByDestination((catalog ?? []).filter((s) => !nationality || s.nationality === nationality)), [catalog, nationality]);
   const regions = useMemo(() => Array.from(new Set(regionGroups.map((g) => g.region))), [regionGroups]);
+  // One representative photo per region for the hero collage — real catalog photos, not placeholders.
+  const collage = useMemo(() => {
+    const seenRegions = new Set<string>();
+    const picks: VisaSku[] = [];
+    for (const s of catalog ?? []) {
+      if (seenRegions.has(s.region)) continue;
+      seenRegions.add(s.region);
+      picks.push(s);
+      if (picks.length >= 5) break;
+    }
+    return picks;
+  }, [catalog]);
   const [activeRegion, setActiveRegion] = useState('');
   useEffect(() => {
     if (regions.length && !regions.includes(activeRegion)) setActiveRegion(regions[0]);
@@ -198,52 +210,76 @@ export function VisaSearchPage() {
         <div className="visa-hero-glow" aria-hidden="true" style={{ right: -220, top: -140, width: 620, height: 620, background: 'radial-gradient(circle, #E6E1FF 0%, rgba(230,225,255,0) 70%)' }} />
         <div className="visa-hero-glow" aria-hidden="true" style={{ right: 60, top: 260, width: 380, height: 380, background: 'radial-gradient(circle, #DFF7EC 0%, rgba(223,247,236,0) 72%)' }} />
 
-        <div style={{ maxWidth: 1200, margin: '0 auto', position: 'relative' }}>
-          <p style={{ margin: '0 0 16px', fontSize: 13, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#1A56DB', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Plane size={14} /> Visa marketplace
-          </p>
-          <h1 style={{ fontSize: 48, lineHeight: 1.08, fontWeight: 800, color: '#0B1220', maxWidth: 620 }}>
-            Your visa,<br />
-            <span style={{ position: 'relative', display: 'inline-block' }}>
-              made easy
-              <svg width="220" height="16" viewBox="0 0 230 18" className="visa-hero-swoosh" aria-hidden="true"><path d="M2 12 Q 60 2 115 9 T 228 6" fill="none" stroke="#0EA772" strokeWidth="5" strokeLinecap="round" /></svg>
-            </span>
-          </h1>
-          <p style={{ margin: '24px 0 0', maxWidth: 480, fontSize: 16, lineHeight: 1.65, color: '#5B6472' }}>
-            Pick your visa type, destination and processing speed — a vetted vendor partner takes it
-            from there, tracked end to end, straight to your inbox.
-          </p>
+        <div className="visa-hero-grid" style={{ maxWidth: 1200, margin: '0 auto', position: 'relative' }}>
+          <div>
+            <p style={{ margin: '0 0 16px', fontSize: 13, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#1A56DB', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Plane size={14} /> Visa marketplace
+            </p>
+            <h1 style={{ fontSize: 48, lineHeight: 1.08, fontWeight: 800, color: '#0B1220', maxWidth: 620 }}>
+              Your visa,<br />
+              <span style={{ position: 'relative', display: 'inline-block' }}>
+                made easy
+                <svg width="220" height="16" viewBox="0 0 230 18" className="visa-hero-swoosh" aria-hidden="true"><path d="M2 12 Q 60 2 115 9 T 228 6" fill="none" stroke="#0EA772" strokeWidth="5" strokeLinecap="round" /></svg>
+              </span>
+            </h1>
+            <p style={{ margin: '24px 0 0', maxWidth: 480, fontSize: 16, lineHeight: 1.65, color: '#5B6472' }}>
+              Pick your visa type, destination and processing speed — a vetted vendor partner takes it
+              from there, tracked end to end, straight to your inbox.
+            </p>
 
-          <div style={{ marginTop: 26, marginBottom: 14 }}>
-            <CategoryTabs value={category} onChange={(c) => { setCategory(c); setDestination(''); }} />
+            <div style={{ marginTop: 26, marginBottom: 14 }}>
+              <CategoryTabs value={category} onChange={(c) => { setCategory(c); setDestination(''); }} />
+            </div>
+
+            <div className="visa-search-bar">
+              <label className="visa-pill-field">
+                <Search size={16} color="#94A3B8" />
+                <span style={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%' }}>
+                  <span className="visa-pill-field-label">Nationality</span>
+                  <select value={nationality} onChange={(e) => setNationality(e.target.value)}>
+                    {nationalities.length === 0 && <option>Loading…</option>}
+                    {nationalities.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </span>
+              </label>
+              <label className="visa-pill-field">
+                <MapPin size={16} color="#94A3B8" />
+                <span style={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%' }}>
+                  <span className="visa-pill-field-label">Destination</span>
+                  <select value={destination} onChange={(e) => setDestination(e.target.value)}>
+                    <option value="">Any destination</option>
+                    {destinations.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </span>
+              </label>
+              <button type="button" className="visa-search-submit" disabled={!nationality} onClick={search} aria-label="Search visas">
+                <Search size={18} color="#fff" />
+              </button>
+            </div>
+            <p style={{ ...muted, fontSize: 12, marginTop: 10 }}>Supporting Indian passport holders today — more nationalities are on the way.</p>
           </div>
 
-          <div className="visa-search-bar">
-            <label className="visa-pill-field">
-              <Search size={16} color="#94A3B8" />
-              <span style={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%' }}>
-                <span className="visa-pill-field-label">Nationality</span>
-                <select value={nationality} onChange={(e) => setNationality(e.target.value)}>
-                  {nationalities.length === 0 && <option>Loading…</option>}
-                  {nationalities.map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </span>
-            </label>
-            <label className="visa-pill-field">
-              <MapPin size={16} color="#94A3B8" />
-              <span style={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%' }}>
-                <span className="visa-pill-field-label">Destination</span>
-                <select value={destination} onChange={(e) => setDestination(e.target.value)}>
-                  <option value="">Any destination</option>
-                  {destinations.map((d) => <option key={d} value={d}>{d}</option>)}
-                </select>
-              </span>
-            </label>
-            <button type="button" className="visa-search-submit" disabled={!nationality} onClick={search} aria-label="Search visas">
-              <Search size={18} color="#fff" />
-            </button>
+          <div className="visa-hero-collage" style={{ position: 'relative', height: 420 }}>
+            {collage.map((s, i) => {
+              const slot = [
+                { left: '8%', top: '0%', w: 180, h: 150, rot: -4 },
+                { left: '46%', top: '6%', w: 170, h: 130, rot: 3 },
+                { left: '2%', top: '58%', w: 160, h: 140, rot: 2 },
+                { left: '58%', top: '48%', w: 190, h: 150, rot: -3 },
+                { left: '30%', top: '30%', w: 150, h: 120, rot: -1 },
+              ][i % 5];
+              return (
+                <div key={s.destination} style={{
+                  position: 'absolute', left: slot.left, top: slot.top, width: slot.w, height: slot.h,
+                  borderRadius: 20, overflow: 'hidden', transform: `rotate(${slot.rot}deg)`,
+                  boxShadow: '0 18px 36px rgba(15,32,60,0.18)', backgroundImage: `url(${s.imageUrl})`,
+                  backgroundSize: 'cover', backgroundPosition: 'center',
+                }}>
+                  <span style={{ position: 'absolute', left: 12, top: 12, background: 'rgba(255,255,255,0.92)', color: '#0B1220', fontWeight: 800, fontSize: 11, padding: '4px 9px', borderRadius: 999 }}>{s.destination}</span>
+                </div>
+              );
+            })}
           </div>
-          <p style={{ ...muted, fontSize: 12, marginTop: 10 }}>Supporting Indian passport holders today — more nationalities are on the way.</p>
         </div>
       </div>
 

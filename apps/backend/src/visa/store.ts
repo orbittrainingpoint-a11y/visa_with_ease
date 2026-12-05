@@ -81,8 +81,35 @@ export interface VisaRepo {
   listOrdersForUser(buyerUid: string): Promise<VisaOrder[]>;
   listAllOrders(): Promise<VisaOrder[]>;
   listOrdersForVendor(vendorId: string): Promise<VisaOrder[]>;
+  /** Whether a newly-paid order should auto-assign to a vendor (see pickVendorForOrder below)
+   *  instead of waiting for an admin to assign it by hand. On by default; admins can switch it
+   *  off from /admin/visa-settings and fall back to fully manual assignment. */
+  getAutoAssignEnabled(): Promise<boolean>;
+  setAutoAssignEnabled(enabled: boolean): Promise<void>;
   /** Which storage backend is in use, for the health check. */
   kind(): 'firestore' | 'memory';
+}
+
+/**
+ * Picks the best vendor for a newly-paid order: an active vendor whose `countries` list covers
+ * this destination (an empty list means "handles any destination"), preferring whichever
+ * eligible vendor currently has the fewest active (assigned/processing, not yet issued/rejected)
+ * orders — so repeat auto-assignments spread load instead of always picking the same vendor.
+ * Returns null when no vendor qualifies; the order is left unassigned for an admin to pick by
+ * hand rather than guessed at.
+ */
+export function pickVendorForOrder(order: VisaOrder, vendors: VendorProfile[], allOrders: VisaOrder[]): VendorProfile | null {
+  const eligible = vendors.filter(
+    (v) => v.active && (v.countries.length === 0 || v.countries.some((c) => c.toLowerCase() === order.destination.toLowerCase()))
+  );
+  if (eligible.length === 0) return null;
+  const load = new Map<string, number>();
+  for (const o of allOrders) {
+    if (o.assignedVendorId && (o.status === 'assigned' || o.status === 'processing')) {
+      load.set(o.assignedVendorId, (load.get(o.assignedVendorId) ?? 0) + 1);
+    }
+  }
+  return eligible.reduce((best, v) => ((load.get(v.id) ?? 0) < (load.get(best.id) ?? 0) ? v : best));
 }
 
 function nowId(prefix: string) {
@@ -106,6 +133,7 @@ function newOrder(input: Parameters<VisaRepo['createOrder']>[0]): VisaOrder {
 export function createMemoryVisaRepo(): VisaRepo {
   const vendors = new Map<string, VendorProfile>();
   const orders = new Map<string, VisaOrder>();
+  let autoAssignEnabled = true;
   return {
     kind: () => 'memory',
     async createVendor(input) {
@@ -125,6 +153,8 @@ export function createMemoryVisaRepo(): VisaRepo {
     async listOrdersForUser(buyerUid) { return [...orders.values()].filter((o) => o.buyerUid === buyerUid).map((o) => structuredClone(o)); },
     async listAllOrders() { return [...orders.values()].map((o) => structuredClone(o)); },
     async listOrdersForVendor(vendorId) { return [...orders.values()].filter((o) => o.assignedVendorId === vendorId).map((o) => structuredClone(o)); },
+    async getAutoAssignEnabled() { return autoAssignEnabled; },
+    async setAutoAssignEnabled(enabled) { autoAssignEnabled = enabled; },
   };
 }
 
@@ -134,6 +164,7 @@ export function createFirestoreVisaRepo(): VisaRepo {
   const col = {
     vendors: db.collection('vendors'),
     orders: db.collection('visaOrders'),
+    settings: db.collection('visaSettings'),
   };
   return {
     kind: () => 'firestore',
@@ -154,6 +185,12 @@ export function createFirestoreVisaRepo(): VisaRepo {
     async listOrdersForUser(buyerUid) { const snap = await col.orders.where('buyerUid', '==', buyerUid).get(); return snap.docs.map((d) => d.data() as VisaOrder); },
     async listAllOrders() { const snap = await col.orders.get(); return snap.docs.map((d) => d.data() as VisaOrder); },
     async listOrdersForVendor(vendorId) { const snap = await col.orders.where('assignedVendorId', '==', vendorId).get(); return snap.docs.map((d) => d.data() as VisaOrder); },
+    async getAutoAssignEnabled() {
+      const d = await col.settings.doc('global').get();
+      const data = d.data() as { autoAssignEnabled?: boolean } | undefined;
+      return data?.autoAssignEnabled ?? true;
+    },
+    async setAutoAssignEnabled(enabled) { await col.settings.doc('global').set({ autoAssignEnabled: enabled }, { merge: true }); },
   };
 }
 

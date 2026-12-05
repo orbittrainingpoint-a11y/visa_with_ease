@@ -7,7 +7,7 @@ import cors from 'cors';
 import express from 'express';
 import { b2bRouter } from './b2b/routes.js';
 import { createB2BRepo } from './b2b/store.js';
-import { visaRouter } from './visa/routes.js';
+import { autoAssignIfEnabled, visaRouter } from './visa/routes.js';
 import { createVisaRepo } from './visa/store.js';
 import { OAuth2Client } from 'google-auth-library';
 import helmet from 'helmet';
@@ -1395,6 +1395,7 @@ export function createApp(services: Services = createServices(), options: AppOpt
       order.updatedAt = new Date().toISOString();
       await visaRepo.saveOrder(order);
       await appendAuditLog({ actor: req.user!.email ?? req.user!.uid, action: 'CONFIRM_PAYMENT', resource: order.id, ip: req.ip ?? '?' });
+      await autoAssignIfEnabled(visaRepo, order, req.ip ?? '?');
       res.json({ order });
     } catch (err) { next(err); }
   });
@@ -1412,6 +1413,24 @@ export function createApp(services: Services = createServices(), options: AppOpt
       await visaRepo.saveOrder(order);
       await appendAuditLog({ actor: req.user!.email ?? req.user!.uid, action: 'ASSIGN_VENDOR', resource: `${order.id}:${vendorId}`, ip: req.ip ?? '?' });
       res.json({ order });
+    } catch (err) { next(err); }
+  });
+
+  /** Global switch for whether a newly-paid order auto-assigns to an eligible vendor (matched by
+   *  the vendor's covered countries, least-loaded first) instead of waiting for an admin to pick
+   *  one by hand. On by default. */
+  app.get('/admin/visa-settings', requireAuth, requireRole('platform_admin'), async (_req, res, next) => {
+    try { res.json({ autoAssignEnabled: await visaRepo.getAutoAssignEnabled() }); } catch (err) { next(err); }
+  });
+  app.post('/admin/visa-settings', requireAuth, requireRole('platform_admin'), async (req, res, next) => {
+    try {
+      const { autoAssignEnabled } = (req.body ?? {}) as { autoAssignEnabled?: unknown };
+      if (typeof autoAssignEnabled !== 'boolean') {
+        return res.status(400).json({ error: { code: 'INVALID_BODY', message: 'autoAssignEnabled must be a boolean' } });
+      }
+      await visaRepo.setAutoAssignEnabled(autoAssignEnabled);
+      await appendAuditLog({ actor: req.user!.email ?? req.user!.uid, action: 'SET_VISA_AUTO_ASSIGN', resource: String(autoAssignEnabled), ip: req.ip ?? '?' });
+      res.json({ autoAssignEnabled });
     } catch (err) { next(err); }
   });
 

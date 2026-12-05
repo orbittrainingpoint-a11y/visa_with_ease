@@ -1111,6 +1111,7 @@ interface AdminOrder { id: string; destination: string; nationality: string; cat
 export function AdminVisaPage() {
   const [vendors, setVendors] = useState<AdminVendor[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [autoAssignEnabled, setAutoAssignEnabled] = useState<boolean | null>(null);
   const [error, setError] = useState('');
   const [newVendor, setNewVendor] = useState({ name: '', contactEmail: '', countries: '' });
   const [inviteByVendor, setInviteByVendor] = useState<Record<string, { email: string; name: string }>>({});
@@ -1120,8 +1121,18 @@ export function AdminVisaPage() {
   const load = () => Promise.all([
     buyerApi<{ vendors: AdminVendor[] }>('/admin/vendors').then((d) => setVendors(d.vendors)),
     buyerApi<{ orders: AdminOrder[] }>('/admin/visa-orders').then((d) => setOrders(d.orders)),
+    buyerApi<{ autoAssignEnabled: boolean }>('/admin/visa-settings').then((d) => setAutoAssignEnabled(d.autoAssignEnabled)),
   ]).catch((e: Error) => setError(e.message));
   useEffect(() => { void load(); }, []);
+
+  async function toggleAutoAssign() {
+    setError(''); setNotice('');
+    const next = !autoAssignEnabled;
+    try {
+      await buyerApi('/admin/visa-settings', { body: { autoAssignEnabled: next } });
+      setAutoAssignEnabled(next);
+    } catch (e) { setError((e as Error).message); }
+  }
 
   async function createVendor() {
     setError(''); setNotice('');
@@ -1188,7 +1199,18 @@ export function AdminVisaPage() {
       </article>
 
       <article className="panel">
-        <h2>Orders</h2>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          <h2 style={{ margin: 0 }}>Orders</h2>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, cursor: autoAssignEnabled === null ? 'default' : 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={autoAssignEnabled ?? false}
+              disabled={autoAssignEnabled === null}
+              onChange={() => void toggleAutoAssign()}
+            />
+            Auto-assign new paid orders to the least-loaded eligible vendor
+          </label>
+        </div>
         <div style={{ display: 'grid', gap: 10 }}>
           {orders.map((o) => (
             <div key={o.id} className="activity-row" style={{ flexWrap: 'wrap', gap: 10 }}>

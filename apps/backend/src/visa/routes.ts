@@ -10,13 +10,29 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Request, type RequestHandler, type Response } from 'express';
 import { getSku, listCatalog } from './catalog.js';
-import { getVisaFileUrl, saveVisaFile, type VisaOrder, type VisaRepo } from './store.js';
+import { getVisaFileUrl, pickVendorForOrder, saveVisaFile, type VisaOrder, type VisaRepo } from './store.js';
 import { uploadProblem } from '../services/compliance.js';
 import { analyzeDocument } from '../services/documentAnalysis.js';
 import { createRazorpayOrder, isRazorpayConfigured, razorpayKeyId, verifyRazorpaySignature } from '../services/razorpay.js';
+import { appendAuditLog } from '../services/appStore.js';
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: (e?: unknown) => void) => { fn(req, res).catch(next); };
+
+/** Runs right after an order is marked 'paid', for every payment method. When auto-assign is on
+ *  (the default — see /admin/visa-settings), picks an eligible vendor and assigns immediately
+ *  instead of leaving it for an admin to assign by hand. Leaves the order as 'paid' when no
+ *  vendor qualifies, same as if auto-assign were off. */
+export async function autoAssignIfEnabled(repo: VisaRepo, order: VisaOrder, ip: string): Promise<void> {
+  if (!(await repo.getAutoAssignEnabled())) return;
+  const vendor = pickVendorForOrder(order, await repo.listVendors(), await repo.listAllOrders());
+  if (!vendor) return;
+  order.assignedVendorId = vendor.id;
+  order.status = 'assigned';
+  order.updatedAt = new Date().toISOString();
+  await repo.saveOrder(order);
+  await appendAuditLog({ actor: 'system:auto-assign', action: 'AUTO_ASSIGN_VENDOR', resource: `${order.id}:${vendor.id}`, ip });
+}
 
 function clean(v: unknown, max: number): string | undefined {
   const s = typeof v === 'string' ? v.trim() : '';
@@ -280,6 +296,7 @@ export function visaRouter(
     order.paymentRef = { ...order.paymentRef, razorpayPaymentId };
     order.updatedAt = new Date().toISOString();
     await repo.saveOrder(order);
+    await autoAssignIfEnabled(repo, order, req.ip ?? '?');
     res.json({ order: publicOrder(order) });
   }));
 

@@ -79,7 +79,7 @@ import {
 } from './services/appStore.js';
 import { createMeetEvent, isMeetConfigured, joinWindow } from './services/meetings.js';
 import { parsePassportData } from './services/passportMrz.js';
-import { isEmailConfigured, send2faCodeEmail, sendPasswordResetEmail, sendVerificationEmail } from './services/email.js';
+import { isEmailConfigured, send2faCodeEmail, sendEligibilityResultEmail, sendPasswordResetEmail, sendVerificationEmail } from './services/email.js';
 import { isFirestoreConfigured } from './services/firestore.js';
 import { getSignedReadUrl, saveDocumentImage } from './services/storage.js';
 import { createServices, providerHealth } from './services/index.js';
@@ -1374,6 +1374,33 @@ export function createApp(services: Services = createServices(), options: AppOpt
     try {
       const orders = await visaRepo.listAllOrders();
       res.json({ orders: orders.map((o) => { const { guestAccessToken: _omit, ...rest } = o; return rest; }) });
+    } catch (err) { next(err); }
+  });
+
+  /**
+   * Resolves a free eligibility-check submission: admin marks it eligible or not, with an
+   * optional note, and the applicant gets emailed the result plus a link to their status page.
+   */
+  app.post('/admin/visa-orders/:id/review', requireAuth, requireRole('platform_admin'), async (req, res, next) => {
+    try {
+      const { eligibilityStatus, notes } = (req.body ?? {}) as { eligibilityStatus?: unknown; notes?: unknown };
+      if (eligibilityStatus !== 'eligible' && eligibilityStatus !== 'not_eligible') {
+        return res.status(400).json({ error: { code: 'INVALID_BODY', message: "eligibilityStatus must be 'eligible' or 'not_eligible'" } });
+      }
+      const order = await visaRepo.getOrder(req.params.id as string);
+      if (!order) throw notFound('Order not found');
+      order.status = eligibilityStatus;
+      order.eligibilityNotes = typeof notes === 'string' && notes.trim() ? notes.trim().slice(0, 2000) : undefined;
+      order.updatedAt = new Date().toISOString();
+      await visaRepo.saveOrder(order);
+      await appendAuditLog({ actor: req.user!.email ?? req.user!.uid, action: 'REVIEW_VISA_ELIGIBILITY', resource: `${order.id}:${eligibilityStatus}`, ip: req.ip ?? '?' });
+      if (isEmailConfigured()) {
+        const base = process.env.FRONTEND_URL ?? 'http://localhost:5174';
+        const token = order.guestAccessToken ? `&token=${order.guestAccessToken}` : '';
+        const url = `${base}/visa/status?id=${order.id}${token}`;
+        try { await sendEligibilityResultEmail(order.email, order.destination, order.categoryLabel, eligibilityStatus === 'eligible', order.eligibilityNotes, url); } catch { /* best-effort */ }
+      }
+      res.json({ order });
     } catch (err) { next(err); }
   });
 

@@ -2438,6 +2438,24 @@ main {
   color: #92400E;
 }
 
+.visa-whatsapp-btn {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #25D366;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 10px 24px rgba(37, 211, 102, 0.45);
+  z-index: 40;
+  transition: transform 0.15s ease;
+}
+.visa-whatsapp-btn:hover {
+  transform: scale(1.06);
+}
+
 .visa-how-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

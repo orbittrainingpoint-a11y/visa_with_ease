@@ -51,7 +51,7 @@ import { DOC_GUIDES, HOW_TO_SECTIONS } from './guides';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { B2BChatPage, B2BDashboardPage, B2BFaqPage, B2BProfilePage, B2BStatusPage, BusinessRegisterPage, BusinessSignInPage, SupplyPage } from './b2b/B2BPages';
-import { AdminVisaPage, VendorDashboardPage, VendorSignInPage, VisaApplicationWizard, VisaDestinationPage, VisaOrdersPage, VisaResultsPage, VisaSearchPage } from './visa/VisaPages';
+import { AdminVisaPage, VendorDashboardPage, VendorSignInPage, VisaApplicationWizard, VisaDestinationPage, VisaOrdersPage, VisaResultsPage, VisaSearchPage, VisaStatusPage } from './visa/VisaPages';
 import LandingPage from './LandingPage';
 import { BlogIndexPage, BlogPostPage, POSTS } from './Blog';
 import type { AuditResult, AuthSessionResponse, ChatResponse, Requirement, RequirementsResponse, VisaApplication } from '@visaiq/contracts';
@@ -187,7 +187,7 @@ export function App() {
     '/privacy', '/terms', '/dmca', '/pricing', '/help', '/partners',
     '/visa-calculator', '/bank-balance', '/embassy-finder',
     '/country-comparison', '/visa-waiver', '/rejection-analyzer', '/visa',
-    '/visa/results', '/visa/destination',
+    '/visa/results', '/visa/destination', '/visa/status',
   ];
   const [session, setSession] = useStoredSession();
   const [showNotifs, setShowNotifs] = useState(false);
@@ -681,6 +681,7 @@ function PublicSite() {
       <Route path="/visa" element={<PublicPage><VisaSearchPage /></PublicPage>} />
       <Route path="/visa/results" element={<PublicPage><VisaResultsPage /></PublicPage>} />
       <Route path="/visa/destination" element={<PublicPage><VisaDestinationPage /></PublicPage>} />
+      <Route path="/visa/status" element={<PublicPage><VisaStatusPage /></PublicPage>} />
       <Route path="/vendor" element={<VendorSignInPage />} />
       <Route path="/vendor/orders" element={<VendorDashboardPage />} />
       <Route path="/pricing" element={<PublicPage><PricingPage /></PublicPage>} />
@@ -2952,7 +2953,7 @@ function Admin() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <h2 style={{ margin: 0 }}>Requirements database</h2>
           <div style={{ display: 'flex', gap: 8 }}>
-            <Link to="/admin/visa" className="primary-button" style={{ padding: '7px 14px', fontSize: 12 }}>Visa marketplace</Link>
+            <Link to="/admin/visa" className="primary-button" style={{ padding: '7px 14px', fontSize: 12 }}>Visa eligibility checks</Link>
             <Link to="/admin/knowledge-base" className="primary-button" style={{ padding: '7px 14px', fontSize: 12 }}><BookOpen size={14} /> Manage knowledge base</Link>
           </div>
         </div>

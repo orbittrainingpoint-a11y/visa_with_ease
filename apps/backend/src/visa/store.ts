@@ -31,7 +31,13 @@ export interface VisaOrderDocuments {
   supportingPaths?: string[];
 }
 
-export type VisaOrderStatus = 'created' | 'paid' | 'assigned' | 'processing' | 'issued' | 'rejected';
+export type VisaOrderStatus =
+  // Free eligibility-check path (app.visawithease.com today): a guest submits traveler details
+  // and documents, we review them, and tell them whether they're eligible to go ahead.
+  | 'created' | 'submitted' | 'eligible' | 'not_eligible'
+  // Paid-fulfillment path (built, kept, currently unused by the live product): a vendor partner
+  // actually processes the visa with immigration once an order is paid.
+  | 'paid' | 'assigned' | 'processing' | 'issued' | 'rejected';
 
 export interface VisaOrder {
   id: string;
@@ -62,6 +68,9 @@ export interface VisaOrder {
   assignedVendorId?: string;
   issuedDocumentPath?: string;
   rejectionReason?: string;
+  /** Free-text note an admin leaves when marking an eligibility-check order 'eligible' or
+   *  'not_eligible' — shown back to the applicant on their status page and in the result email. */
+  eligibilityNotes?: string;
   createdAt: string;
   updatedAt: string;
 }

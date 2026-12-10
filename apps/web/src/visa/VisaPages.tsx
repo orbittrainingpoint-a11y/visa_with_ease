@@ -10,11 +10,9 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, CheckCircle2, Clock, FileCheck2, FileText, MapPin, Plane, Search, Share2, ShieldCheck,
+  ArrowLeft, CheckCircle2, Clock, FileCheck2, FileText, MapPin, MessageCircle, Plane, Search, Share2, ShieldCheck,
   Star, Upload, UserPlus, Users, XCircle,
 } from 'lucide-react';
-import type { AuthSessionResponse } from '@visaiq/contracts';
-
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:3001';
 const SESSION_KEY = 'visaiq.session';
 const VENDOR_SESSION_KEY = 'visaiq.vendor.session';
@@ -105,7 +103,10 @@ function useCatalog(category?: VisaCategory): VisaSku[] | null {
 }
 
 const STATUS_COLORS: Record<string, { bg: string; text: string; dot: string; label: string }> = {
-  created:    { bg: '#F1F5F9', text: '#334155', dot: '#64748B', label: 'Draft' },
+  created:      { bg: '#F1F5F9', text: '#334155', dot: '#64748B', label: 'Draft' },
+  submitted:    { bg: '#E0F2FE', text: '#075985', dot: '#0EA5E9', label: 'Under review' },
+  eligible:     { bg: '#D1FAE5', text: '#065F46', dot: '#10B981', label: 'Eligible — you can proceed' },
+  not_eligible: { bg: '#FEF2F2', text: '#991B1B', dot: '#DC2626', label: 'Not eligible' },
   paid:       { bg: '#E0F2FE', text: '#075985', dot: '#0EA5E9', label: 'Paid — awaiting assignment' },
   assigned:   { bg: '#FEF3C7', text: '#92400E', dot: '#D97706', label: 'Assigned to a vendor' },
   processing: { bg: '#EDE9FE', text: '#5B21B6', dot: '#7C3AED', label: 'Processing' },
@@ -119,6 +120,24 @@ function StatusPill({ status }: { status: string }) {
       <span style={{ width: 6, height: 6, borderRadius: 3, background: c.dot, flexShrink: 0 }} />
       {c.label}
     </span>
+  );
+}
+
+/** Floating WhatsApp contact button for the free eligibility-check pages — reads the business
+ *  number from VITE_WHATSAPP_NUMBER (digits + country code, e.g. 9112345678XX) and renders
+ *  nothing if it isn't configured, rather than show a link that goes nowhere useful. */
+function WhatsAppButton() {
+  const number = (import.meta.env.VITE_WHATSAPP_NUMBER as string | undefined)?.replace(/[^\d]/g, '');
+  if (!number) return null;
+  const text = encodeURIComponent("Hi! I have a question about my visa eligibility check on Visa With Ease.");
+  return (
+    <a
+      href={`https://wa.me/${number}?text=${text}`}
+      target="_blank" rel="noopener noreferrer" aria-label="Chat with us on WhatsApp"
+      className="visa-whatsapp-btn"
+    >
+      <MessageCircle size={22} color="#fff" fill="#25D366" />
+    </a>
   );
 }
 
@@ -159,12 +178,11 @@ function DestinationCard({ destination, skus, onClick }: { destination: string; 
         <p style={muted}>{skus.length} option{skus.length === 1 ? '' : 's'} · {cheap.entryType === 'single' ? 'Single entry' : 'Multiple entry'}</p>
         {cheap.cardFlag && (
           <span className={`visa-dest-flag visa-dest-flag-${cheap.cardFlag}`}>
-            {cheap.cardFlag === 'visaFree' ? 'May not need this visa — check first' : 'Check eligibility before buying'}
+            {cheap.cardFlag === 'visaFree' ? 'May not need this visa — check first' : 'Check eligibility before applying'}
           </span>
         )}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-          <span style={{ fontSize: 11.5, color: '#94A3B8' }}>From</span>
-          <strong style={{ fontSize: 16 }}>{cheap.currency} {cheap.price}</strong>
+          <span style={{ fontSize: 12.5, color: '#0EA772', fontWeight: 700 }}>Free eligibility check</span>
         </div>
       </div>
     </button>
@@ -223,18 +241,18 @@ export function VisaSearchPage() {
         <div className="visa-hero-grid" style={{ maxWidth: 1200, margin: '0 auto', position: 'relative' }}>
           <div>
             <p style={{ margin: '0 0 16px', fontSize: 13, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#1A56DB', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Plane size={14} /> Visa marketplace
+              <Plane size={14} /> Free visa eligibility check
             </p>
             <h1 style={{ fontSize: 48, lineHeight: 1.08, fontWeight: 800, color: '#0B1220', maxWidth: 620 }}>
-              Your visa,<br />
+              Know before<br />
               <span style={{ position: 'relative', display: 'inline-block' }}>
-                made easy
+                you apply
                 <svg width="220" height="16" viewBox="0 0 230 18" className="visa-hero-swoosh" aria-hidden="true"><path d="M2 12 Q 60 2 115 9 T 228 6" fill="none" stroke="#0EA772" strokeWidth="5" strokeLinecap="round" /></svg>
               </span>
             </h1>
             <p style={{ margin: '24px 0 0', maxWidth: 480, fontSize: 16, lineHeight: 1.65, color: '#5B6472' }}>
-              Pick your visa type, destination and processing speed — a vetted vendor partner takes it
-              from there, tracked end to end, straight to your inbox.
+              Pick your visa type and destination, upload your documents, and our team checks your
+              eligibility for free — no payment, no account required. We'll email you the result.
             </p>
 
             <div style={{ marginTop: 26, marginBottom: 14 }}>
@@ -296,11 +314,11 @@ export function VisaSearchPage() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginTop: 40 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={18} color="#0EA772" />
-          <span style={{ fontSize: 13.5, color: '#334155', fontWeight: 600 }}>Vendor-fulfilled & tracked</span>
+          <span style={{ fontSize: 13.5, color: '#334155', fontWeight: 600 }}>100% free — no payment, ever</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={18} color="#0EA772" />
-          <span style={{ fontSize: 13.5, color: '#334155', fontWeight: 600 }}>Transparent, all-in pricing</span>
+          <span style={{ fontSize: 13.5, color: '#334155', fontWeight: 600 }}>No account needed to apply</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={18} color="#0EA772" />
@@ -338,9 +356,9 @@ export function VisaSearchPage() {
         <div className="visa-how-grid">
           {[
             ['1', 'Pick your visa type', 'Visit, business or student — see what applies to your destination.'],
-            ['2', 'Choose your tier', 'Processing speed or entry type, whichever that destination offers.'],
-            ['3', 'Apply & upload', 'Enter traveler details and upload your documents.'],
-            ['4', 'Track & receive', 'A vendor partner processes it — track status, get your visa by email.'],
+            ['2', 'Enter your details', 'Traveler details and documents — passport, photo, anything else needed.'],
+            ['3', 'Submit for free', 'No payment, no account — just your email so we can reach you.'],
+            ['4', 'Get your result', 'We review it and email you whether you can go ahead and apply.'],
           ].map(([n, title, body]) => (
             <div key={n}>
               <span className="visa-how-num">{n}</span>
@@ -354,14 +372,15 @@ export function VisaSearchPage() {
       <div style={{ marginTop: 56 }}>
         <div style={{ background: 'linear-gradient(120deg,#0B1220,#1A2A52)', borderRadius: 24, padding: '48px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, flexWrap: 'wrap', color: '#fff' }}>
           <div>
-            <h2 style={{ fontSize: 24, marginBottom: 10, color: '#fff' }}>Ready to find your visa?</h2>
-            <p style={{ margin: 0, color: '#B9C4D6', fontSize: 14 }}>See real tiers and prices in seconds.</p>
+            <h2 style={{ fontSize: 24, marginBottom: 10, color: '#fff' }}>Ready to check your eligibility?</h2>
+            <p style={{ margin: 0, color: '#B9C4D6', fontSize: 14 }}>It's free, and takes a few minutes.</p>
           </div>
           <Link to="/visa/results?nat=India&cat=tourist" className="visa-pill-btn">Browse all destinations</Link>
         </div>
       </div>
 
-      <p style={{ ...muted, marginTop: 32, fontSize: 12, textAlign: 'center' }}>Example pricing shown for illustration while this product is set up — final prices are confirmed at checkout.</p>
+      <p style={{ ...muted, marginTop: 32, fontSize: 12, textAlign: 'center' }}>This is an eligibility check only, not a visa guarantee — final approval is always at the discretion of each destination's immigration authority.</p>
+      <WhatsAppButton />
     </section>
   );
 }
@@ -436,6 +455,7 @@ export function VisaResultsPage() {
           />
         ))}
       </div>
+      <WhatsAppButton />
     </section>
   );
 }
@@ -469,7 +489,7 @@ export function VisaDestinationPage() {
   const selected = tiers.find((s) => s.skuCode === selectedCode) ?? tiers[0];
 
   const tabs: Array<[DetailTab, string]> = [
-    ['about', 'About visa'], ['price', "What's in the price"], ['documents', 'Documents'],
+    ['about', 'About visa'], ['price', 'Visa fees to expect'], ['documents', 'Documents'],
     ['how', 'How to apply'], ['important', 'Important things'], ['faqs', 'FAQs'],
   ];
 
@@ -503,8 +523,8 @@ export function VisaDestinationPage() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 28, margin: '20px 0 6px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Star size={16} fill="#F59E0B" color="#F59E0B" /><strong style={{ fontSize: 13.5 }}>4.8</strong><span style={{ fontSize: 13, color: '#94A3B8' }}>reviews</span></div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><ShieldCheck size={16} color="#0EA772" /><span style={{ fontSize: 13, color: '#334155' }}>Every file checked by a vendor partner</span></div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CheckCircle2 size={16} color="#0EA772" /><span style={{ fontSize: 13, color: '#334155' }}>Vendor-fulfilled, not an embassy guarantee</span></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><ShieldCheck size={16} color="#0EA772" /><span style={{ fontSize: 13, color: '#334155' }}>Checked by our visa specialists</span></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CheckCircle2 size={16} color="#0EA772" /><span style={{ fontSize: 13, color: '#334155' }}>Free check, not an embassy guarantee</span></div>
           </div>
 
           <div className="visa-detail-grid" style={{ marginTop: 14 }}>
@@ -518,15 +538,14 @@ export function VisaDestinationPage() {
               {tab === 'about' && (
                 <div style={{ display: 'grid', gap: 18 }}>
                   <p style={muted}>
-                    {selected.howToApply[0]} Once you pay here, one of our vetted vendor partners takes over your application
-                    and manages it with {destination}'s immigration authority through to issuance.
+                    {selected.howToApply[0]} Submit your details and documents here for a free eligibility check — our
+                    team reviews them and tells you whether you can go ahead and apply with {destination}'s immigration authority.
                   </p>
                   <div className="visa-fact-grid">
                     <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Processing</p><strong style={{ fontSize: 16 }}>{selected.processingDays} days</strong></div>
                     <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Validity</p><strong style={{ fontSize: 16 }}>{selected.validityDays} days</strong></div>
                     <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Stay</p><strong style={{ fontSize: 16 }}>{selected.stayDays} days</strong></div>
                     <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Entry</p><strong style={{ fontSize: 16 }}>{selected.entryType === 'single' ? 'Single' : 'Multiple'}</strong></div>
-                    <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Price from</p><strong style={{ fontSize: 16 }}>{tiers[0].currency} {tiers[0].price}</strong></div>
                     <div className="visa-fact-card"><p style={{ fontSize: 11, textTransform: 'uppercase', fontWeight: 700, color: '#94A3B8', margin: '0 0 6px' }}>Applied via</p><strong style={{ fontSize: 16 }}>{selected.routeType === 'evisa' ? 'E-visa' : 'Embassy / VAC'}</strong></div>
                   </div>
                 </div>
@@ -534,6 +553,7 @@ export function VisaDestinationPage() {
 
               {tab === 'price' && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 12 }}>
+                  <p style={{ ...muted, gridColumn: '1 / -1', marginBottom: -4 }}>Fees the government itself charges — our eligibility check is free and separate from these.</p>
                   {selected.priceNotes.map(({ label, detail }) => (
                     <div key={label} className="visa-fact-card">
                       <strong style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={14} color="#0EA772" />{label}</strong>
@@ -588,27 +608,19 @@ export function VisaDestinationPage() {
             </div>
 
             <aside className="visa-summary-card">
-              <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
-                {selected.category === 'tourist' ? 'Select a processing tier' : selected.category === 'business' ? 'Select entry type' : 'Select option'}
+              <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: '#0EA772', textTransform: 'uppercase' }}>
+                Free eligibility check
               </p>
-              <div style={{ display: 'grid', gap: 10 }}>
-                {tiers.map((t) => (
-                  <button key={t.skuCode} type="button" className={`visa-tier${t.skuCode === selectedCode ? ' selected' : ''}`} onClick={() => setSelectedCode(t.skuCode)}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <span className="visa-tier-dot" />
-                      <span><strong style={{ display: 'block', fontSize: 14 }}>{t.tierLabel}</strong><span style={{ fontSize: 12, color: '#0EA772', fontWeight: 700 }}>Get in {t.processingDays} days</span></span>
-                    </span>
-                    <span style={{ fontSize: 16, fontWeight: 800 }}>{t.currency} {t.price}</span>
-                  </button>
-                ))}
-              </div>
+              <p style={{ ...muted, fontSize: 13 }}>
+                Upload your documents and we'll tell you whether you're eligible to apply for this {destination} {selected.categoryLabel.toLowerCase()} visa — no payment, no account needed.
+              </p>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#334155' }}>
                 <Users size={15} /> 1 traveler
               </div>
               <Link to={`/visa/apply?sku=${encodeURIComponent(selectedCode)}`} className="visa-pill-btn" style={{ width: '100%', justifyContent: 'center', fontSize: 15.5, padding: 15 }}>
-                Apply now with {selected.currency} {selected.price}
+                Start your free eligibility check
               </Link>
-              <p style={{ margin: 0, fontSize: 11, color: '#94A3B8', textAlign: 'center' }}>The price shown is what you pay — no hidden fees at checkout.</p>
+              <p style={{ margin: 0, fontSize: 11, color: '#94A3B8', textAlign: 'center' }}>This checks your eligibility only — it is not the official visa application.</p>
             </aside>
           </div>
         </>
@@ -617,73 +629,27 @@ export function VisaDestinationPage() {
       )}
 
       {error && <div className="form-error" role="alert">{error}</div>}
+      <WhatsAppButton />
     </section>
   );
 }
 
-// ─── Application wizard — anyone can apply as a guest (email mandatory); paying requires signing
-// in or creating a free account, which claims the guest application onto it. Rendered standalone
-// (see App.tsx: /visa/apply bypasses the authenticated-shell gate), so it works identically for a
-// guest and an already-signed-in buyer. ────────────────────────────────────────────────────────
+// ─── Application wizard — anyone can apply as a guest: email mandatory, no account or payment
+// needed. Submitting hands the application to our team for a free eligibility review. Rendered
+// standalone (see App.tsx: /visa/apply bypasses the authenticated-shell gate), so it works
+// identically for a guest and an already-signed-in buyer. ──────────────────────────────────────
 
-type WizardStep = 1 | 2 | 3 | 4;
+type WizardStep = 1 | 2 | 3;
 const WIZARD_STEPS: Array<[WizardStep, string]> = [
-  [1, 'Traveler & passport'], [2, 'Photo & documents'], [3, 'Review'], [4, 'Payment'],
+  [1, 'Traveler & passport'], [2, 'Photo & documents'], [3, 'Review & submit'],
 ];
-
-/** The payment-step sign-in/sign-up gate. Collects just enough to satisfy /auth/session or
- *  /auth/register (which also age-gates signup — a real, existing requirement, not new here). */
-function PaymentAuthGate({ guestEmail, onAuthed }: { guestEmail: string; onAuthed: () => void }) {
-  const [mode, setMode] = useState<'signup' | 'signin'>('signup');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState(guestEmail);
-  const [dateOfBirth, setDateOfBirth] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function submit() {
-    setBusy(true); setError('');
-    try {
-      const session =
-        mode === 'signin'
-          ? await api<AuthSessionResponse>(SESSION_KEY, '/auth/session', { body: { email, password, remember: true } })
-          : await api<AuthSessionResponse>(SESSION_KEY, '/auth/register', { body: { name, email, password, dateOfBirth } });
-      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      onAuthed();
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
-
-  return (
-    <div style={{ background: '#fff', borderRadius: 16, padding: 20, textAlign: 'left' }}>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-        <button type="button" className={`visa-pill-ghost${mode === 'signup' ? ' active' : ''}`} onClick={() => setMode('signup')}>Create account</button>
-        <button type="button" className={`visa-pill-ghost${mode === 'signin' ? ' active' : ''}`} onClick={() => setMode('signin')}>Sign in</button>
-      </div>
-      <p style={{ ...muted, marginBottom: 14 }}>Sign in or create a free account to pay and track this application — your details above are already saved.</p>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {mode === 'signup' && <label className="visa-field-label">Full name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Jane Doe" /></label>}
-        <label className="visa-field-label">Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-        {mode === 'signup' && <label className="visa-field-label">Date of birth<input type="date" value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} /></label>}
-        <label className="visa-field-label">Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={mode === 'signup' ? 8 : undefined} /></label>
-        {error && <div className="form-error" role="alert">{error}</div>}
-        <button type="button" className="visa-pill-btn" style={{ justifyContent: 'center', padding: 15, fontSize: 15 }} disabled={busy} onClick={() => void submit()}>
-          {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in & continue to payment' : 'Create account & continue to payment'}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export function VisaApplicationWizard() {
   const [params] = useSearchParams();
   const skuCode = params.get('sku') ?? '';
-  const navigate = useNavigate();
   const [step, setStep] = useState<WizardStep>(1);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [guestAccessToken, setGuestAccessToken] = useState<string | null>(null);
-  const [justAuthed, setJustAuthed] = useState(false);
-  const [authTick, setAuthTick] = useState(0);
   const [sku, setSku] = useState<VisaSku | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -692,11 +658,10 @@ export function VisaApplicationWizard() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [supportingFiles, setSupportingFiles] = useState<File[]>([]);
   const [passportAnalysis, setPassportAnalysis] = useState<{ score: number; findings: Array<{ id: string; title: string; description: string; severity: string }> } | null>(null);
-  const [payNote, setPayNote] = useState('');
-  const [paymentInfo, setPaymentInfo] = useState<{ method: 'bank_transfer' | 'razorpay'; bankTransfer: { bankName: string | null; accountName: string | null; accountNumber: string | null; ifscOrSwift: string | null; configured: boolean } } | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [statusUrl, setStatusUrl] = useState('');
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- authTick exists purely to force this to recompute right after the inline auth gate writes a new session to localStorage.
-  const signedIn = useMemo(() => !!tokenFrom(SESSION_KEY), [authTick]);
+  const signedIn = !!tokenFrom(SESSION_KEY);
   const orderHeaders = !signedIn && guestAccessToken ? { 'x-order-token': guestAccessToken } : undefined;
 
   useEffect(() => {
@@ -704,20 +669,7 @@ export function VisaApplicationWizard() {
     buyerApi<{ skus: VisaSku[] }>('/visa/catalog').then((d) => setSku(d.skus.find((s) => s.skuCode === skuCode) ?? null)).catch(() => setSku(null));
   }, [skuCode]);
 
-  useEffect(() => {
-    if (step === 4) buyerApi<typeof paymentInfo>('/visa/payment-info').then(setPaymentInfo).catch(() => setPaymentInfo(null));
-  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
-
   if (!skuCode) return <Navigate to="/visa" replace />;
-
-  function goToOrders() {
-    // A fresh sign-in/sign-up happened inside this standalone wizard, so the authenticated app
-    // shell's own session state (read once at mount, in a completely separate component tree)
-    // doesn't know about it yet — a hard navigation remounts the app and re-reads it from
-    // localStorage. Already signed in from before entering the wizard: a normal SPA navigation.
-    if (justAuthed) window.location.href = '/visa/orders';
-    else navigate('/visa/orders');
-  }
 
   async function submitStep1() {
     if (!traveler.name || !traveler.dateOfBirth || !traveler.passportNumber || !traveler.nationality || !traveler.email) {
@@ -758,58 +710,14 @@ export function VisaApplicationWizard() {
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
-  async function claimAfterAuth() {
-    setError('');
-    try {
-      if (orderId && guestAccessToken) {
-        await buyerApi(`/visa/orders/${orderId}/claim`, { body: { guestAccessToken } });
-        setGuestAccessToken(null);
-      }
-    } catch (e) {
-      // Sign-in/sign-up itself already succeeded (PaymentAuthGate only calls this after that) —
-      // only the order-claim step failed, so still reflect "signed in" below and surface this
-      // separately rather than silently stranding them on the auth gate despite having an account now.
-      setError((e as Error).message);
-    } finally {
-      setJustAuthed(true);
-      setAuthTick((t) => t + 1);
-    }
-  }
-
-  async function pay() {
+  async function submitForReview() {
     if (!orderId) return;
-    setBusy(true); setError(''); setPayNote('');
+    setBusy(true); setError('');
     try {
-      const created = await buyerApi<{ razorpayOrderId: string; amount: number; currency: string; keyId?: string }>(`/visa/orders/${orderId}/pay/create`);
-      await new Promise<void>((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-        script.onload = () => {
-          // @ts-expect-error — Razorpay's checkout.js attaches a global, no types package needed for this one widget call.
-          const rzp = new window.Razorpay({
-            key: created.keyId, amount: Math.round(created.amount * 100), currency: created.currency,
-            order_id: created.razorpayOrderId, name: 'Visa With Ease',
-            handler: async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
-              try {
-                await buyerApi(`/visa/orders/${orderId}/pay/verify`, {
-                  body: { razorpayOrderId: response.razorpay_order_id, razorpayPaymentId: response.razorpay_payment_id, razorpaySignature: response.razorpay_signature },
-                });
-                goToOrders();
-                resolve();
-              } catch (e) { reject(e); }
-            },
-            modal: { ondismiss: () => resolve() },
-          });
-          rzp.open();
-        };
-        script.onerror = () => reject(new Error('Could not load the payment widget.'));
-        document.body.appendChild(script);
-      });
-    } catch (e) {
-      const err = e as Error & { status?: number };
-      if (err.status === 501) setPayNote('Payments are being set up for this product — your application is saved as a draft and you can pay once checkout is live.');
-      else setError(err.message);
-    } finally { setBusy(false); }
+      const res = await buyerApi<{ statusUrl: string }>(`/visa/orders/${orderId}/submit`, { body: {}, headers: orderHeaders });
+      setStatusUrl(res.statusUrl);
+      setSubmitted(true);
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
   return (
@@ -822,8 +730,8 @@ export function VisaApplicationWizard() {
         {sku && (
           <div className="visa-wizard-trip">
             <strong className="visa-ink">{sku.destination} — {sku.categoryLabel}</strong>
-            <span>·</span><span>{sku.tierLabel}</span><span>·</span>
-            <span style={{ color: '#0EA772', fontWeight: 700 }}>Get in {sku.processingDays} days</span>
+            <span>·</span>
+            <span style={{ color: '#0EA772', fontWeight: 700 }}>Free eligibility check</span>
           </div>
         )}
       </div>
@@ -831,124 +739,155 @@ export function VisaApplicationWizard() {
       <div style={{ maxWidth: 560, margin: '0 auto', padding: '44px 24px 72px' }}>
         {error && <div className="form-error" role="alert" style={{ marginBottom: 20 }}>{error}</div>}
 
-        <div className="visa-dots">
-          {WIZARD_STEPS.map(([n]) => <span key={n} className={`visa-dot${step >= n ? ' on' : ''}`} />)}
-        </div>
-
-        {step === 1 && (
-          <>
-            <div style={{ textAlign: 'center' }}>
-              <span className="visa-step-icon"><FileText size={28} color="#1A56DB" /></span>
-              <h1 style={{ fontSize: 23, marginBottom: 8 }}>Traveler details & passport</h1>
-              <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>We'll use these exactly as they appear in the passport.</p>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'left' }}>
-              {!signedIn && (
-                <p style={{ ...muted, fontSize: 12.5, background: '#EFF6FF', borderRadius: 10, padding: '10px 12px' }}>
-                  Applying as a guest — no account needed yet. You'll sign in or create one at the payment step to track this application.
-                </p>
-              )}
-              <label className="visa-field-label">Email{!signedIn && ' (required — we’ll send your confirmation here)'}<input type="email" value={traveler.email} onChange={(e) => setTraveler({ ...traveler, email: e.target.value })} placeholder="e.g. jane@example.com" /></label>
-              <label className="visa-field-label">Full name (as on passport)<input value={traveler.name} onChange={(e) => setTraveler({ ...traveler, name: e.target.value })} placeholder="e.g. Jane Doe" /></label>
-              <label className="visa-field-label">Date of birth<input type="date" value={traveler.dateOfBirth} onChange={(e) => setTraveler({ ...traveler, dateOfBirth: e.target.value })} /></label>
-              <label className="visa-field-label">Passport number<input value={traveler.passportNumber} onChange={(e) => setTraveler({ ...traveler, passportNumber: e.target.value })} placeholder="e.g. M1234567" /></label>
-              <label className="visa-field-label">Nationality<input value={traveler.nationality} onChange={(e) => setTraveler({ ...traveler, nationality: e.target.value })} placeholder="e.g. India" /></label>
-              <label className={`visa-upload-box${passportFile ? ' filled' : ''}`}>
-                <Upload size={22} color={passportFile ? '#0EA772' : '#1A56DB'} />
-                <strong style={{ fontSize: 14 }}>{passportFile ? passportFile.name : 'Upload a photo of your passport'}</strong>
-                <span style={{ fontSize: 12, color: '#94A3B8' }}>Supports JPG, PNG, PDF & WebP</span>
-                <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic" style={{ display: 'none' }} onChange={(e) => setPassportFile(e.target.files?.[0] ?? null)} />
-              </label>
-              {passportAnalysis && <p style={{ ...muted, fontSize: 12 }}>Automated check: {passportAnalysis.score}/100 — not a decision, just a quick completeness check.</p>}
-              <button type="button" className="visa-pill-btn" style={{ justifyContent: 'center', padding: 16, fontSize: 16, marginTop: 6 }} disabled={busy} onClick={() => void submitStep1()}>{busy ? 'Saving…' : 'Next'}</button>
-            </div>
-          </>
+        {!submitted && (
+          <div className="visa-dots">
+            {WIZARD_STEPS.map(([n]) => <span key={n} className={`visa-dot${step >= n ? ' on' : ''}`} />)}
+          </div>
         )}
 
-        {step === 2 && (
+        {submitted ? (
+          <div style={{ textAlign: 'center' }}>
+            <span className="visa-step-icon"><CheckCircle2 size={28} color="#0EA772" /></span>
+            <h1 style={{ fontSize: 23, marginBottom: 8 }}>You're all set</h1>
+            <p style={{ margin: '0 0 24px', fontSize: 14, color: '#94A3B8' }}>
+              We've received your free eligibility check for {sku?.destination}. We'll email {traveler.email} once it's reviewed — usually within a couple of days.
+            </p>
+            <div style={{ background: '#fff', borderRadius: 16, padding: 20, textAlign: 'left', marginBottom: 18 }}>
+              <strong style={{ fontSize: 14 }}>Save this link to check your status any time:</strong>
+              <p style={{ fontSize: 13, color: '#1A56DB', wordBreak: 'break-all', margin: '8px 0 0' }}>{statusUrl}</p>
+            </div>
+            <Link to={statusUrl.replace(/^https?:\/\/[^/]+/, '')} className="visa-pill-btn" style={{ width: '100%', justifyContent: 'center', padding: 16, fontSize: 16 }}>Check status now</Link>
+            <Link to="/visa" className="visa-ghost-btn" style={{ display: 'block', margin: '12px auto 0' }}>Back to search</Link>
+          </div>
+        ) : (
           <>
-            <div style={{ textAlign: 'center' }}>
-              <span className="visa-step-icon"><Users size={28} color="#1A56DB" /></span>
-              <h1 style={{ fontSize: 23, marginBottom: 8 }}>Photo & supporting documents</h1>
-              <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>A clear, recent passport-style photo works best.</p>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <label className={`visa-upload-box${photoFile ? ' filled' : ''}`}>
-                <Upload size={22} color={photoFile ? '#0EA772' : '#1A56DB'} /><strong style={{ fontSize: 14 }}>{photoFile ? photoFile.name : 'Upload a passport-style photo'}</strong>
-                <input type="file" accept="image/jpeg,image/png" style={{ display: 'none' }} onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)} />
-              </label>
-              <label className={`visa-upload-box${supportingFiles.length ? ' filled' : ''}`}>
-                <FileText size={22} color={supportingFiles.length ? '#0EA772' : '#1A56DB'} />
-                <strong style={{ fontSize: 14 }}>{supportingFiles.length ? `${supportingFiles.length} file(s) selected` : 'Optional: other required documents'}</strong>
-                <input type="file" multiple accept="application/pdf,image/jpeg,image/png" style={{ display: 'none' }} onChange={(e) => setSupportingFiles(Array.from(e.target.files ?? []))} />
-              </label>
-              <button type="button" className="visa-pill-btn" style={{ justifyContent: 'center', padding: 16, fontSize: 16, marginTop: 6 }} disabled={busy} onClick={() => void submitStep2()}>{busy ? 'Saving…' : 'Next'}</button>
-            </div>
-          </>
-        )}
-
-        {step === 3 && (
-          <>
-            <div style={{ textAlign: 'center' }}>
-              <span className="visa-step-icon"><CheckCircle2 size={28} color="#1A56DB" /></span>
-              <h1 style={{ fontSize: 23, marginBottom: 8 }}>Review your application</h1>
-              <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>Make sure everything matches your passport exactly.</p>
-            </div>
-            <div style={{ background: '#fff', borderRadius: 16, padding: 20, display: 'flex', flexDirection: 'column', gap: 10, textAlign: 'left' }}>
-              <div style={{ fontSize: 15 }}><strong>{traveler.name}</strong></div>
-              <div style={{ fontSize: 13.5, color: '#5B6472' }}>Date of birth: {traveler.dateOfBirth}</div>
-              <div style={{ fontSize: 13.5, color: '#5B6472' }}>Passport number: {traveler.passportNumber}</div>
-              <div style={{ fontSize: 13.5, color: '#5B6472' }}>Nationality: {traveler.nationality}</div>
-              <div style={{ height: 1, background: '#EEF2F7', margin: '6px 0' }} />
-              <span style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: passportFile ? '#0EA772' : '#94A3B8', fontWeight: 700 }}>
-                {passportFile ? <CheckCircle2 size={15} /> : <XCircle size={15} />} Passport {passportFile ? `— ${passportFile.name}` : 'not uploaded'}
-              </span>
-              <span style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: photoFile ? '#0EA772' : '#94A3B8', fontWeight: 700 }}>
-                {photoFile ? <CheckCircle2 size={15} /> : <XCircle size={15} />} Photo {photoFile ? `— ${photoFile.name}` : 'not uploaded'}
-              </span>
-            </div>
-            {passportAnalysis && <p style={{ ...muted, fontSize: 12, marginTop: 10 }}>Automated passport check: {passportAnalysis.score}/100 — informational only.</p>}
-            <button type="button" className="visa-pill-btn" style={{ width: '100%', justifyContent: 'center', padding: 16, fontSize: 16, marginTop: 18 }} onClick={() => setStep(4)}>Continue to payment</button>
-          </>
-        )}
-
-        {step === 4 && (
-          <>
-            <div style={{ textAlign: 'center' }}>
-              <span className="visa-step-icon"><ShieldCheck size={28} color="#1A56DB" /></span>
-              <h1 style={{ fontSize: 23, marginBottom: 8 }}>Pay and submit</h1>
-              <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>{traveler.name} · {traveler.nationality} · passport {traveler.passportNumber}</p>
-            </div>
-            {!signedIn ? (
-              <PaymentAuthGate guestEmail={traveler.email} onAuthed={() => void claimAfterAuth()} />
-            ) : (
+            {step === 1 && (
               <>
-                {payNote && <p style={{ ...muted, color: '#92400E', marginBottom: 14 }}>{payNote}</p>}
-                {paymentInfo?.method === 'razorpay' ? (
-                  <button type="button" className="visa-pill-btn" style={{ width: '100%', justifyContent: 'center', padding: 16, fontSize: 16 }} disabled={busy} onClick={() => void pay()}>{busy ? 'Opening payment…' : 'Pay and submit'}</button>
-                ) : (
-                  <div style={{ background: '#fff', borderRadius: 16, padding: 20, textAlign: 'left' }}>
-                    <strong style={{ fontSize: 14 }}>Pay by bank transfer</strong>
-                    {paymentInfo?.bankTransfer.configured ? (
-                      <p style={{ fontSize: 13.5, color: '#5B6472', margin: '10px 0 0', lineHeight: 1.7 }}>
-                        {paymentInfo.bankTransfer.bankName} · {paymentInfo.bankTransfer.accountName}<br />
-                        Account: {paymentInfo.bankTransfer.accountNumber} · {paymentInfo.bankTransfer.ifscOrSwift}<br />
-                        Use order reference <strong>{orderId}</strong> so we can match your transfer.
-                      </p>
-                    ) : (
-                      <p style={{ fontSize: 13.5, color: '#5B6472', margin: '10px 0 0' }}>Bank transfer details are being finalized — our team will reach out with payment instructions for order <strong>{orderId}</strong>.</p>
-                    )}
-                  </div>
-                )}
-                <button type="button" className="visa-ghost-btn" style={{ display: 'block', margin: '12px auto 0' }} onClick={goToOrders}>
-                  {paymentInfo?.method === 'razorpay' ? 'Finish later — go to My Applications' : "I've made the transfer — go to My Applications"}
-                </button>
+                <div style={{ textAlign: 'center' }}>
+                  <span className="visa-step-icon"><FileText size={28} color="#1A56DB" /></span>
+                  <h1 style={{ fontSize: 23, marginBottom: 8 }}>Traveler details & passport</h1>
+                  <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>We'll use these exactly as they appear in the passport.</p>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'left' }}>
+                  <p style={{ ...muted, fontSize: 12.5, background: '#EFF6FF', borderRadius: 10, padding: '10px 12px' }}>
+                    This is a free eligibility check — no payment and no account needed. We'll only use your email to send you the result.
+                  </p>
+                  <label className="visa-field-label">Email (required — we’ll send your result here)<input type="email" value={traveler.email} onChange={(e) => setTraveler({ ...traveler, email: e.target.value })} placeholder="e.g. jane@example.com" /></label>
+                  <label className="visa-field-label">Full name (as on passport)<input value={traveler.name} onChange={(e) => setTraveler({ ...traveler, name: e.target.value })} placeholder="e.g. Jane Doe" /></label>
+                  <label className="visa-field-label">Date of birth<input type="date" value={traveler.dateOfBirth} onChange={(e) => setTraveler({ ...traveler, dateOfBirth: e.target.value })} /></label>
+                  <label className="visa-field-label">Passport number<input value={traveler.passportNumber} onChange={(e) => setTraveler({ ...traveler, passportNumber: e.target.value })} placeholder="e.g. M1234567" /></label>
+                  <label className="visa-field-label">Nationality<input value={traveler.nationality} onChange={(e) => setTraveler({ ...traveler, nationality: e.target.value })} placeholder="e.g. India" /></label>
+                  <label className={`visa-upload-box${passportFile ? ' filled' : ''}`}>
+                    <Upload size={22} color={passportFile ? '#0EA772' : '#1A56DB'} />
+                    <strong style={{ fontSize: 14 }}>{passportFile ? passportFile.name : 'Upload a photo of your passport'}</strong>
+                    <span style={{ fontSize: 12, color: '#94A3B8' }}>Supports JPG, PNG, PDF & WebP</span>
+                    <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic" style={{ display: 'none' }} onChange={(e) => setPassportFile(e.target.files?.[0] ?? null)} />
+                  </label>
+                  {passportAnalysis && <p style={{ ...muted, fontSize: 12 }}>Automated check: {passportAnalysis.score}/100 — not a decision, just a quick completeness check.</p>}
+                  <button type="button" className="visa-pill-btn" style={{ justifyContent: 'center', padding: 16, fontSize: 16, marginTop: 6 }} disabled={busy} onClick={() => void submitStep1()}>{busy ? 'Saving…' : 'Next'}</button>
+                </div>
+              </>
+            )}
+
+            {step === 2 && (
+              <>
+                <div style={{ textAlign: 'center' }}>
+                  <span className="visa-step-icon"><Users size={28} color="#1A56DB" /></span>
+                  <h1 style={{ fontSize: 23, marginBottom: 8 }}>Photo & supporting documents</h1>
+                  <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>A clear, recent passport-style photo works best.</p>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <label className={`visa-upload-box${photoFile ? ' filled' : ''}`}>
+                    <Upload size={22} color={photoFile ? '#0EA772' : '#1A56DB'} /><strong style={{ fontSize: 14 }}>{photoFile ? photoFile.name : 'Upload a passport-style photo'}</strong>
+                    <input type="file" accept="image/jpeg,image/png" style={{ display: 'none' }} onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)} />
+                  </label>
+                  <label className={`visa-upload-box${supportingFiles.length ? ' filled' : ''}`}>
+                    <FileText size={22} color={supportingFiles.length ? '#0EA772' : '#1A56DB'} />
+                    <strong style={{ fontSize: 14 }}>{supportingFiles.length ? `${supportingFiles.length} file(s) selected` : 'Optional: other required documents'}</strong>
+                    <input type="file" multiple accept="application/pdf,image/jpeg,image/png" style={{ display: 'none' }} onChange={(e) => setSupportingFiles(Array.from(e.target.files ?? []))} />
+                  </label>
+                  <button type="button" className="visa-pill-btn" style={{ justifyContent: 'center', padding: 16, fontSize: 16, marginTop: 6 }} disabled={busy} onClick={() => void submitStep2()}>{busy ? 'Saving…' : 'Next'}</button>
+                </div>
+              </>
+            )}
+
+            {step === 3 && (
+              <>
+                <div style={{ textAlign: 'center' }}>
+                  <span className="visa-step-icon"><CheckCircle2 size={28} color="#1A56DB" /></span>
+                  <h1 style={{ fontSize: 23, marginBottom: 8 }}>Review & submit</h1>
+                  <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>Make sure everything matches your passport exactly — this is free to submit.</p>
+                </div>
+                <div style={{ background: '#fff', borderRadius: 16, padding: 20, display: 'flex', flexDirection: 'column', gap: 10, textAlign: 'left' }}>
+                  <div style={{ fontSize: 15 }}><strong>{traveler.name}</strong></div>
+                  <div style={{ fontSize: 13.5, color: '#5B6472' }}>Date of birth: {traveler.dateOfBirth}</div>
+                  <div style={{ fontSize: 13.5, color: '#5B6472' }}>Passport number: {traveler.passportNumber}</div>
+                  <div style={{ fontSize: 13.5, color: '#5B6472' }}>Nationality: {traveler.nationality}</div>
+                  <div style={{ height: 1, background: '#EEF2F7', margin: '6px 0' }} />
+                  <span style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: passportFile ? '#0EA772' : '#94A3B8', fontWeight: 700 }}>
+                    {passportFile ? <CheckCircle2 size={15} /> : <XCircle size={15} />} Passport {passportFile ? `— ${passportFile.name}` : 'not uploaded'}
+                  </span>
+                  <span style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: photoFile ? '#0EA772' : '#94A3B8', fontWeight: 700 }}>
+                    {photoFile ? <CheckCircle2 size={15} /> : <XCircle size={15} />} Photo {photoFile ? `— ${photoFile.name}` : 'not uploaded'}
+                  </span>
+                </div>
+                {passportAnalysis && <p style={{ ...muted, fontSize: 12, marginTop: 10 }}>Automated passport check: {passportAnalysis.score}/100 — informational only.</p>}
+                <button type="button" className="visa-pill-btn" style={{ width: '100%', justifyContent: 'center', padding: 16, fontSize: 16, marginTop: 18 }} disabled={busy} onClick={() => void submitForReview()}>{busy ? 'Submitting…' : 'Submit for free eligibility check'}</button>
               </>
             )}
           </>
         )}
       </div>
+      <WhatsAppButton />
     </div>
+  );
+}
+
+// ─── Status check (public, no login) — the link a guest gets by email after submitting ──────
+
+interface GuestOrder {
+  id: string; destination: string; categoryLabel: string; status: string; eligibilityNotes?: string; createdAt: string;
+}
+
+export function VisaStatusPage() {
+  const [params] = useSearchParams();
+  const id = params.get('id') ?? '';
+  const token = params.get('token') ?? '';
+  const [order, setOrder] = useState<GuestOrder | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!id) return;
+    buyerApi<{ order: GuestOrder }>(`/visa/orders/${id}`, { headers: token ? { 'x-order-token': token } : undefined })
+      .then((d) => setOrder(d.order)).catch((e: Error) => setError(e.message));
+  }, [id, token]);
+
+  if (!id) return <Navigate to="/visa" replace />;
+
+  return (
+    <section className="page" style={{ maxWidth: 560, margin: '0 auto', padding: '26px 24px 64px' }}>
+      <Link to="/visa" className="back-link"><ArrowLeft size={15} /> Visa eligibility check</Link>
+      <h1 style={{ fontSize: 26, margin: '14px 0 20px' }}>Your eligibility check</h1>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      {!order && !error && <p style={muted}>Loading…</p>}
+      {order && (
+        <div className="settings-card" style={{ display: 'grid', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <strong style={{ fontSize: 16 }}>{order.destination} — {order.categoryLabel}</strong>
+            <StatusPill status={order.status} />
+          </div>
+          <p style={muted}>Submitted {new Date(order.createdAt).toLocaleDateString()}</p>
+          {order.status === 'submitted' && <p style={muted}>We're reviewing your documents — we'll email you as soon as there's a result. No action needed from you right now.</p>}
+          {order.eligibilityNotes && (
+            <div style={{ background: '#F8FAFC', borderRadius: 10, padding: '12px 14px' }}>
+              <strong style={{ fontSize: 13 }}>Note from our team</strong>
+              <p style={{ ...muted, marginTop: 6 }}>{order.eligibilityNotes}</p>
+            </div>
+          )}
+        </div>
+      )}
+      <WhatsAppButton />
+    </section>
   );
 }
 
@@ -956,7 +895,7 @@ export function VisaApplicationWizard() {
 
 interface OrderSummary {
   id: string; destination: string; nationality: string; categoryLabel: string; tierLabel: string;
-  price: number; currency: string; status: string; createdAt: string;
+  price: number; currency: string; status: string; eligibilityNotes?: string; createdAt: string;
 }
 
 export function VisaOrdersPage() {
@@ -967,16 +906,17 @@ export function VisaOrdersPage() {
   }, []);
   return (
     <section className="page">
-      <div className="page-title"><div><p>Visa marketplace</p><h1>My Applications</h1></div></div>
+      <div className="page-title"><div><p>Free eligibility check</p><h1>My Applications</h1></div></div>
       {error && <div className="form-error" role="alert">{error}</div>}
       <div style={{ display: 'grid', gap: 12 }}>
-        {orders?.length === 0 && <p style={muted}>No visa applications yet. <Link to="/visa">Search visas</Link></p>}
+        {orders?.length === 0 && <p style={muted}>No eligibility checks yet. <Link to="/visa">Check a destination</Link></p>}
         {orders?.map((o) => (
           <article key={o.id} className="settings-card" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <ShieldCheck size={20} color="#1A56DB" />
             <div style={{ flex: 1, minWidth: 180 }}>
-              <strong>{o.destination} — {o.categoryLabel} ({o.tierLabel})</strong>
-              <p style={muted}>{o.nationality} · {o.currency} {o.price} · {new Date(o.createdAt).toLocaleDateString()}</p>
+              <strong>{o.destination} — {o.categoryLabel}</strong>
+              <p style={muted}>{o.nationality} · {new Date(o.createdAt).toLocaleDateString()}</p>
+              {o.eligibilityNotes && <p style={{ ...muted, marginTop: 4 }}>{o.eligibilityNotes}</p>}
             </div>
             <StatusPill status={o.status} />
           </article>
@@ -1106,7 +1046,12 @@ export function VendorDashboardPage() {
 // ─── Admin: vendor onboarding + order assignment (platform_admin, signed in via the normal session) ───
 
 interface AdminVendor { id: string; name: string; contactEmail: string; countries: string[]; active: boolean }
-interface AdminOrder { id: string; destination: string; nationality: string; categoryLabel: string; tierLabel: string; status: string; paymentStatus: 'unpaid' | 'paid'; assignedVendorId?: string }
+interface AdminOrder {
+  id: string; destination: string; nationality: string; categoryLabel: string; tierLabel: string; email: string;
+  status: string; paymentStatus: 'unpaid' | 'paid'; assignedVendorId?: string; eligibilityNotes?: string;
+  travelerDetails?: { name: string; dateOfBirth: string; passportNumber: string; nationality: string };
+  documents: { passportPath?: string; photoPath?: string; supportingPaths?: string[] };
+}
 
 export function AdminVisaPage() {
   const [vendors, setVendors] = useState<AdminVendor[]>([]);
@@ -1116,6 +1061,7 @@ export function AdminVisaPage() {
   const [newVendor, setNewVendor] = useState({ name: '', contactEmail: '', countries: '' });
   const [inviteByVendor, setInviteByVendor] = useState<Record<string, { email: string; name: string }>>({});
   const [assignByOrder, setAssignByOrder] = useState<Record<string, string>>({});
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
 
   const load = () => Promise.all([
@@ -1171,11 +1117,53 @@ export function AdminVisaPage() {
     } catch (e) { setError((e as Error).message); }
   }
 
+  async function review(orderId: string, eligibilityStatus: 'eligible' | 'not_eligible') {
+    setError(''); setNotice('');
+    try {
+      await buyerApi(`/admin/visa-orders/${orderId}/review`, { body: { eligibilityStatus, notes: reviewNotes[orderId] ?? '' } });
+      setNotice(`Marked ${eligibilityStatus === 'eligible' ? 'eligible' : 'not eligible'} — the applicant has been emailed.`);
+      await load();
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  const pendingReview = orders.filter((o) => o.status === 'submitted');
+
   return (
     <section className="page">
-      <div className="page-title"><div><p>Platform admin</p><h1>Visa marketplace</h1></div></div>
+      <div className="page-title"><div><p>Platform admin</p><h1>Visa eligibility & marketplace</h1></div></div>
       {error && <div className="form-error" role="alert">{error}</div>}
       {notice && <p style={{ ...muted, color: '#065F46' }}>{notice}</p>}
+
+      <article className="panel">
+        <h2>Eligibility reviews ({pendingReview.length} pending)</h2>
+        <div style={{ display: 'grid', gap: 14 }}>
+          {pendingReview.length === 0 && <p style={muted}>Nothing waiting on review.</p>}
+          {pendingReview.map((o) => (
+            <div key={o.id} className="settings-card" style={{ display: 'grid', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <strong>{o.destination} — {o.categoryLabel} · {o.travelerDetails?.name ?? 'Traveler details pending'}</strong>
+                <StatusPill status={o.status} />
+              </div>
+              {o.travelerDetails && (
+                <p style={muted}>DOB {o.travelerDetails.dateOfBirth} · Passport {o.travelerDetails.passportNumber} · {o.travelerDetails.nationality} · {o.email}</p>
+              )}
+              <p style={{ ...muted, fontSize: 12 }}>
+                <FileCheck2 size={13} style={{ verticalAlign: 'middle' }} /> Passport {o.documents.passportPath ? 'on file' : 'missing'} · Photo {o.documents.photoPath ? 'on file' : 'missing'} · {o.documents.supportingPaths?.length ?? 0} supporting file(s)
+              </p>
+              <textarea
+                placeholder="Note to the applicant (optional) — shown on their status page and in the result email"
+                value={reviewNotes[o.id] ?? ''}
+                onChange={(e) => setReviewNotes((m) => ({ ...m, [o.id]: e.target.value }))}
+                style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13, minHeight: 60, fontFamily: 'inherit' }}
+              />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button className="primary-button" onClick={() => void review(o.id, 'eligible')}><CheckCircle2 size={14} /> Mark eligible</button>
+                <button onClick={() => void review(o.id, 'not_eligible')} style={{ background: '#FEF2F2', color: '#991B1B', border: 'none', borderRadius: 8, padding: '8px 12px', fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}><XCircle size={14} /> Mark not eligible</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </article>
 
       <article className="panel">
         <h2>Vendors</h2>

@@ -78,3 +78,31 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
     </div>
   `);
 }
+
+export async function sendEligibilitySubmittedEmail(to: string, destination: string, categoryLabel: string, statusUrl: string): Promise<boolean> {
+  return sendEmail(to, `We've received your ${destination} eligibility check`, `
+    <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
+      <h2 style="color:#0B1F4B">Your free eligibility check is in</h2>
+      <p style="color:#334155">We've received your details and documents for a ${destination} ${categoryLabel.toLowerCase()} visa. Our team will review them and let you know whether you're eligible to go ahead — no payment is needed for this check.</p>
+      <a href="${statusUrl}" style="display:inline-block;background:#1A56DB;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;margin:16px 0">Check your status</a>
+      <p style="color:#94A3B8;font-size:12px;margin-top:24px">Bookmark this link — you can reopen it any time to see your result.</p>
+    </div>
+  `);
+}
+
+export async function sendEligibilityResultEmail(to: string, destination: string, categoryLabel: string, eligible: boolean, notes: string | undefined, statusUrl: string): Promise<boolean> {
+  const heading = eligible ? "You're eligible to go ahead" : 'Update on your eligibility check';
+  const color = eligible ? '#065F46' : '#991B1B';
+  const bg = eligible ? '#D1FAE5' : '#FEF2F2';
+  const headline = eligible
+    ? `Based on what you submitted, you can go ahead and apply for your ${destination} ${categoryLabel.toLowerCase()} visa.`
+    : `Based on what you submitted, we don't think you're eligible to apply for this ${destination} ${categoryLabel.toLowerCase()} visa right now.`;
+  return sendEmail(to, `Your ${destination} eligibility result`, `
+    <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
+      <h2 style="color:#0B1F4B">${heading}</h2>
+      <div style="background:${bg};color:${color};border-radius:10px;padding:14px 16px;font-weight:700;margin:12px 0">${headline}</div>
+      ${notes ? `<p style="color:#334155">${notes}</p>` : ''}
+      <a href="${statusUrl}" style="display:inline-block;background:#1A56DB;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;margin:16px 0">View details</a>
+    </div>
+  `);
+}

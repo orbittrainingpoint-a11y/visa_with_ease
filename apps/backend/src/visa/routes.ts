@@ -14,7 +14,16 @@ import { getVisaFileUrl, pickVendorForOrder, saveVisaFile, type VisaOrder, type 
 import { uploadProblem } from '../services/compliance.js';
 import { analyzeDocument } from '../services/documentAnalysis.js';
 import { createRazorpayOrder, isRazorpayConfigured, razorpayKeyId, verifyRazorpaySignature } from '../services/razorpay.js';
+import { isEmailConfigured, sendEligibilitySubmittedEmail } from '../services/email.js';
 import { appendAuditLog } from '../services/appStore.js';
+
+/** Where a guest can reopen this application without an account — emailed to them and handed
+ *  back from /submit so the client can show/bookmark it immediately. */
+function statusUrl(order: VisaOrder): string {
+  const base = process.env.FRONTEND_URL ?? 'http://localhost:5174';
+  const token = order.guestAccessToken ? `&token=${order.guestAccessToken}` : '';
+  return `${base}/visa/status?id=${order.id}${token}`;
+}
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: (e?: unknown) => void) => { fn(req, res).catch(next); };
@@ -52,6 +61,7 @@ function publicOrder(o: VisaOrder) {
     price: o.price, currency: o.currency, travelerDetails: o.travelerDetails,
     documents: { passportUploaded: !!o.documents.passportPath, photoUploaded: !!o.documents.photoPath, supportingCount: o.documents.supportingPaths?.length ?? 0 },
     paymentStatus: o.paymentStatus, status: o.status, rejectionReason: o.rejectionReason,
+    eligibilityNotes: o.eligibilityNotes,
     claimed: !!o.buyerUid,
     createdAt: o.createdAt, updatedAt: o.updatedAt,
   };
@@ -240,6 +250,29 @@ export function visaRouter(
     order.updatedAt = new Date().toISOString();
     await repo.saveOrder(order);
     res.status(201).json({ stored: !!storagePath, analysis, order: publicOrder(order) });
+  }));
+
+  /**
+   * Submits a created order for a free eligibility review — no payment. Requires traveler
+   * details, since there's nothing for an admin to review without them. Doesn't also require a
+   * stored passport file path: storage can legitimately be unavailable (saveVisaFile already
+   * says so honestly rather than pretending), and that's an ops concern, not a reason to block
+   * a genuine submission. Emails the applicant a status link they can reopen without an account.
+   */
+  router.post('/visa/orders/:id/submit', buyerOrGuest, wrap(async (req, res) => {
+    const order = await ownOrGuestOrder(req, res);
+    if (!order) return;
+    if (!order.travelerDetails) {
+      return res.status(400).json({ error: { code: 'INCOMPLETE', message: 'Traveler details are required before submitting.' } });
+    }
+    order.status = 'submitted';
+    order.updatedAt = new Date().toISOString();
+    await repo.saveOrder(order);
+    const url = statusUrl(order);
+    if (isEmailConfigured()) {
+      try { await sendEligibilitySubmittedEmail(order.email, order.destination, order.categoryLabel, url); } catch { /* best-effort */ }
+    }
+    res.json({ order: publicOrder(order), statusUrl: url });
   }));
 
   /**

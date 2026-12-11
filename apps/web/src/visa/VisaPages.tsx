@@ -123,12 +123,15 @@ function StatusPill({ status }: { status: string }) {
   );
 }
 
+/** Placeholder business WhatsApp number — replace with the real number (or set
+ *  VITE_WHATSAPP_NUMBER, which takes priority) once it's available. */
+const PLACEHOLDER_WHATSAPP_NUMBER = '911234567890';
+
 /** Floating WhatsApp contact button for the free eligibility-check pages — reads the business
- *  number from VITE_WHATSAPP_NUMBER (digits + country code, e.g. 9112345678XX) and renders
- *  nothing if it isn't configured, rather than show a link that goes nowhere useful. */
+ *  number from VITE_WHATSAPP_NUMBER (digits + country code, e.g. 9112345678XX), falling back to
+ *  a placeholder so the button stays visible until the real number is supplied. */
 function WhatsAppButton() {
-  const number = (import.meta.env.VITE_WHATSAPP_NUMBER as string | undefined)?.replace(/[^\d]/g, '');
-  if (!number) return null;
+  const number = (import.meta.env.VITE_WHATSAPP_NUMBER as string | undefined)?.replace(/[^\d]/g, '') || PLACEHOLDER_WHATSAPP_NUMBER;
   const text = encodeURIComponent("Hi! I have a question about my visa eligibility check on Visa With Ease.");
   return (
     <a

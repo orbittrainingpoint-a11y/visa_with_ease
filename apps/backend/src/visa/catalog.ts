@@ -24,9 +24,10 @@
 // is the part a real user could be misled by. Re-verify against the destination's actual
 // immigration authority before this goes anywhere near real money.
 //
-// Images are real photographs served from Wikimedia Commons (stable, verified URLs — not
-// generated or guessed), used under their original Commons licence. Swap for licensed photography
-// whenever the business has its own.
+// Images are real Wikimedia Commons photographs, self-hosted under apps/web/public/visa-img
+// (card 500px, banner 1280px). Hotlinking broke: Wikimedia stopped serving non-standard thumbnail
+// widths (1600px → 400) and rate-limits originals (429). Sources and licences per file are in
+// public/visa-img/CREDITS.json. Swap for licensed photography whenever the business has its own.
 //
 // Not Firestore-backed: there's no catalog admin UI in this phase, so editing destinations/prices
 // means editing this file and redeploying.
@@ -1281,8 +1282,8 @@ function buildPriceNotes(category: VisaCategory, routeType: RouteType, code: str
 const DESTINATIONS: DestinationProfile[] = [
   {
     code: 'AE', name: 'United Arab Emirates', region: 'Middle East', routeType: 'evisa',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/en/thumb/c/c7/Burj_Khalifa_2021.jpg/330px-Burj_Khalifa_2021.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/en/thumb/c/c7/Burj_Khalifa_2021.jpg/1600px-Burj_Khalifa_2021.jpg',
+    imageUrl: '/visa-img/ae-card.jpg',
+    imageUrlLarge: '/visa-img/ae-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 14, validityDays: 60,
       tiers: [
@@ -1296,8 +1297,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'SA', name: 'Saudi Arabia', region: 'Middle East', routeType: 'evisa',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Riyadh_Skyline.jpg/330px-Riyadh_Skyline.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Riyadh_Skyline.jpg/1600px-Riyadh_Skyline.jpg',
+    imageUrl: '/visa-img/sa-card.jpg',
+    imageUrlLarge: '/visa-img/sa-banner.jpg',
     tourist: {
       entryType: 'multiple', stayDays: 90, validityDays: 365,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '3-6', price: 895 }],
@@ -1307,8 +1308,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'QA', name: 'Qatar', region: 'Middle East', routeType: 'evisa',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/The_Pearl_Marina_in_Nov_2013.jpg/330px-The_Pearl_Marina_in_Nov_2013.jpg',
-    imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/2/26/The_Pearl_Marina_in_Nov_2013.jpg',
+    imageUrl: '/visa-img/qa-card.jpg',
+    imageUrlLarge: '/visa-img/qa-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 30, validityDays: 30,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '3-5', price: 195 }],
@@ -1318,8 +1319,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'OM', name: 'Oman', region: 'Middle East', routeType: 'evisa',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/Al_Alam_Palace.jpg/330px-Al_Alam_Palace.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/Al_Alam_Palace.jpg/1600px-Al_Alam_Palace.jpg',
+    imageUrl: '/visa-img/om-card.jpg',
+    imageUrlLarge: '/visa-img/om-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 30, validityDays: 30,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '3-5', price: 150 }],
@@ -1329,8 +1330,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'BH', name: 'Bahrain', region: 'Middle East', routeType: 'evisa',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Manama%2C_Bahrain_Decembre_2014.jpg/330px-Manama%2C_Bahrain_Decembre_2014.jpg',
-    imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/2/2d/Manama%2C_Bahrain_Decembre_2014.jpg',
+    imageUrl: '/visa-img/bh-card.jpg',
+    imageUrlLarge: '/visa-img/bh-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 30, validityDays: 90,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '3-5', price: 220 }],
@@ -1340,8 +1341,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'TR', name: 'Turkey', region: 'Middle East', routeType: 'evisa', studentRouteType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cb/Historical_peninsula_and_modern_skyline_of_Istanbul.jpg/330px-Historical_peninsula_and_modern_skyline_of_Istanbul.jpg',
-    imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/c/cb/Historical_peninsula_and_modern_skyline_of_Istanbul.jpg',
+    imageUrl: '/visa-img/tr-card.jpg',
+    imageUrlLarge: '/visa-img/tr-banner.jpg',
     tourist: {
       entryType: 'multiple', stayDays: 30, validityDays: 180,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '1-3', price: 210 }],
@@ -1351,8 +1352,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'EU', name: 'Schengen area', region: 'Europe', routeType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/La_Tour_Eiffel_vue_de_la_Tour_Saint-Jacques%2C_Paris_ao%C3%BBt_2014_%282%29.jpg/330px-La_Tour_Eiffel_vue_de_la_Tour_Saint-Jacques%2C_Paris_ao%C3%BBt_2014_%282%29.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/La_Tour_Eiffel_vue_de_la_Tour_Saint-Jacques%2C_Paris_ao%C3%BBt_2014_%282%29.jpg/1600px-La_Tour_Eiffel_vue_de_la_Tour_Saint-Jacques%2C_Paris_ao%C3%BBt_2014_%282%29.jpg',
+    imageUrl: '/visa-img/eu-card.jpg',
+    imageUrlLarge: '/visa-img/eu-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 90, validityDays: 180,
       tiers: [
@@ -1365,8 +1366,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'GB', name: 'United Kingdom', region: 'Europe', routeType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/London_Skyline_%28125508655%29.jpeg/330px-London_Skyline_%28125508655%29.jpeg',
-    imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/6/67/London_Skyline_%28125508655%29.jpeg',
+    imageUrl: '/visa-img/gb-card.jpg',
+    imageUrlLarge: '/visa-img/gb-banner.jpg',
     tourist: {
       entryType: 'multiple', stayDays: 180, validityDays: 180,
       tiers: [
@@ -1379,8 +1380,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'CH', name: 'Switzerland', region: 'Europe', routeType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/Goldswil-Viadukt_Panorama_mit_Interlaken_im_Hintergrund_2.jpg/330px-Goldswil-Viadukt_Panorama_mit_Interlaken_im_Hintergrund_2.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/Goldswil-Viadukt_Panorama_mit_Interlaken_im_Hintergrund_2.jpg/1600px-Goldswil-Viadukt_Panorama_mit_Interlaken_im_Hintergrund_2.jpg',
+    imageUrl: '/visa-img/ch-card.jpg',
+    imageUrlLarge: '/visa-img/ch-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 90, validityDays: 180,
       tiers: [
@@ -1393,8 +1394,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'TH', name: 'Thailand', region: 'Asia Pacific', routeType: 'evisa', studentRouteType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/4Y1A1159_Bangkok_%2833536795515%29.jpg/330px-4Y1A1159_Bangkok_%2833536795515%29.jpg',
-    imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/7/7d/4Y1A1159_Bangkok_%2833536795515%29.jpg',
+    imageUrl: '/visa-img/th-card.jpg',
+    imageUrlLarge: '/visa-img/th-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 60, validityDays: 90,
       tiers: [
@@ -1407,8 +1408,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'VN', name: 'Vietnam', region: 'Asia Pacific', routeType: 'evisa',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Ha_Long_Bay_in_2019.jpg/330px-Ha_Long_Bay_in_2019.jpg',
-    imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/7/79/Ha_Long_Bay_in_2019.jpg',
+    imageUrl: '/visa-img/vn-card.jpg',
+    imageUrlLarge: '/visa-img/vn-banner.jpg',
     tourist: {
       entryType: 'multiple', stayDays: 90, validityDays: 90,
       tiers: [
@@ -1421,8 +1422,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'MY', name: 'Malaysia', region: 'Asia Pacific', routeType: 'evisa', studentRouteType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Bukit_Bintang_junction_in_2024_2.jpg/330px-Bukit_Bintang_junction_in_2024_2.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Bukit_Bintang_junction_in_2024_2.jpg/1600px-Bukit_Bintang_junction_in_2024_2.jpg',
+    imageUrl: '/visa-img/my-card.jpg',
+    imageUrlLarge: '/visa-img/my-banner.jpg',
     // eNTRI and eVisa are genuinely different products, not one generic tier: eNTRI is a shorter
     // 15-day stay restricted to specific entry/exit points, eVisa a longer 30-day stay without
     // that restriction. stayDays/entryType below describe the less-restricted eVisa; the
@@ -1440,8 +1441,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'SG', name: 'Singapore', region: 'Asia Pacific', routeType: 'evisa',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Marina_Bay_Singapore-3499.jpg/330px-Marina_Bay_Singapore-3499.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Marina_Bay_Singapore-3499.jpg/1600px-Marina_Bay_Singapore-3499.jpg',
+    imageUrl: '/visa-img/sg-card.jpg',
+    imageUrlLarge: '/visa-img/sg-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 30, validityDays: 30,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '2-3', price: 140 }],
@@ -1451,8 +1452,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'LK', name: 'Sri Lanka', region: 'Asia Pacific', routeType: 'evisa', studentRouteType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Sigiriya_%28141688197%29.jpeg/330px-Sigiriya_%28141688197%29.jpeg',
-    imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/e/e6/Sigiriya_%28141688197%29.jpeg',
+    imageUrl: '/visa-img/lk-card.jpg',
+    imageUrlLarge: '/visa-img/lk-banner.jpg',
     tourist: {
       entryType: 'multiple', stayDays: 30, validityDays: 180,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '1', price: 90 }],
@@ -1462,8 +1463,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'JP', name: 'Japan', region: 'Asia Pacific', routeType: 'evisa', studentRouteType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg/330px-View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg/1600px-View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg',
+    imageUrl: '/visa-img/jp-card.jpg',
+    imageUrlLarge: '/visa-img/jp-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 90, validityDays: 90,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '5-7', price: 150 }],
@@ -1473,8 +1474,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'KR', name: 'South Korea', region: 'Asia Pacific', routeType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/%EC%A4%91%ED%99%94%EC%A0%84%EC%9D%98_%EB%82%AE.jpg/330px-%EC%A4%91%ED%99%94%EC%A0%84%EC%9D%98_%EB%82%AE.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/%EC%A4%91%ED%99%94%EC%A0%84%EC%9D%98_%EB%82%AE.jpg/1600px-%EC%A4%91%ED%99%94%EC%A0%84%EC%9D%98_%EB%82%AE.jpg',
+    imageUrl: '/visa-img/kr-card.jpg',
+    imageUrlLarge: '/visa-img/kr-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 90, validityDays: 90,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '7-10', price: 230 }],
@@ -1484,8 +1485,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'AU', name: 'Australia', region: 'Asia Pacific', routeType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Sydney_Opera_House_and_Harbour_Bridge_Dusk_%282%29_2019-06-21.jpg/330px-Sydney_Opera_House_and_Harbour_Bridge_Dusk_%282%29_2019-06-21.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Sydney_Opera_House_and_Harbour_Bridge_Dusk_%282%29_2019-06-21.jpg/1600px-Sydney_Opera_House_and_Harbour_Bridge_Dusk_%282%29_2019-06-21.jpg',
+    imageUrl: '/visa-img/au-card.jpg',
+    imageUrlLarge: '/visa-img/au-banner.jpg',
     tourist: {
       entryType: 'multiple', stayDays: 90, validityDays: 365,
       tiers: [
@@ -1498,8 +1499,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'EG', name: 'Egypt', region: 'Africa', routeType: 'evisa', studentRouteType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Pyramids_of_the_Giza_Necropolis.jpg/330px-Pyramids_of_the_Giza_Necropolis.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Pyramids_of_the_Giza_Necropolis.jpg/1600px-Pyramids_of_the_Giza_Necropolis.jpg',
+    imageUrl: '/visa-img/eg-card.jpg',
+    imageUrlLarge: '/visa-img/eg-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 30, validityDays: 90,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '5-7', price: 170 }],
@@ -1509,8 +1510,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'KE', name: 'Kenya', region: 'Africa', routeType: 'evisa',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/Sunset_and_clouds_over_Maasai_Mara_savanna_landscape%2C_Kenya.jpg/330px-Sunset_and_clouds_over_Maasai_Mara_savanna_landscape%2C_Kenya.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/Sunset_and_clouds_over_Maasai_Mara_savanna_landscape%2C_Kenya.jpg/1600px-Sunset_and_clouds_over_Maasai_Mara_savanna_landscape%2C_Kenya.jpg',
+    imageUrl: '/visa-img/ke-card.jpg',
+    imageUrlLarge: '/visa-img/ke-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 90, validityDays: 90,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '3-5', price: 200 }],
@@ -1520,8 +1521,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'TZ', name: 'Tanzania', region: 'Africa', routeType: 'evisa',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Serengeti-Landscape-2012.JPG/330px-Serengeti-Landscape-2012.JPG',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Serengeti-Landscape-2012.JPG/1600px-Serengeti-Landscape-2012.JPG',
+    imageUrl: '/visa-img/tz-card.jpg',
+    imageUrlLarge: '/visa-img/tz-banner.jpg',
     tourist: {
       entryType: 'single', stayDays: 90, validityDays: 90,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '5-7', price: 220 }],
@@ -1531,8 +1532,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'US', name: 'United States', region: 'Americas', routeType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/View_of_Empire_State_Building_from_Rockefeller_Center_New_York_City_dllu_%28cropped%29.jpg/330px-View_of_Empire_State_Building_from_Rockefeller_Center_New_York_City_dllu_%28cropped%29.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/View_of_Empire_State_Building_from_Rockefeller_Center_New_York_City_dllu_%28cropped%29.jpg/1600px-View_of_Empire_State_Building_from_Rockefeller_Center_New_York_City_dllu_%28cropped%29.jpg',
+    imageUrl: '/visa-img/us-card.jpg',
+    imageUrlLarge: '/visa-img/us-banner.jpg',
     tourist: {
       entryType: 'multiple', stayDays: 180, validityDays: 3650,
       tiers: [{ tier: 'standard', label: 'B1/B2 visitor visa', processingDays: '21-42', price: 780 }],
@@ -1545,8 +1546,8 @@ const DESTINATIONS: DestinationProfile[] = [
   },
   {
     code: 'CA', name: 'Canada', region: 'Americas', routeType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/Toronto_Skyline_from_Snake_Island%2C_September_11_2026_%2801%29.jpg/330px-Toronto_Skyline_from_Snake_Island%2C_September_11_2026_%2801%29.jpg',
-    imageUrlLarge: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/Toronto_Skyline_from_Snake_Island%2C_September_11_2026_%2801%29.jpg/1600px-Toronto_Skyline_from_Snake_Island%2C_September_11_2026_%2801%29.jpg',
+    imageUrl: '/visa-img/ca-card.jpg',
+    imageUrlLarge: '/visa-img/ca-banner.jpg',
     tourist: {
       entryType: 'multiple', stayDays: 180, validityDays: 3650,
       tiers: [{ tier: 'standard', label: 'Visitor visa (TRV)', processingDays: '14-28', price: 420 }],
@@ -1560,8 +1561,8 @@ const DESTINATIONS: DestinationProfile[] = [
     // own e-consular system, a slower, non-instant process. routeType + processingDays below
     // reflect that; see TOURIST_CONTENT.BR for the real procedure.
     code: 'BR', name: 'Brazil', region: 'Americas', routeType: 'embassy',
-    imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/Cidade_Maravilhosa.jpg/330px-Cidade_Maravilhosa.jpg',
-    imageUrlLarge: 'https://upload.wikimedia.org/wikipedia/commons/9/98/Cidade_Maravilhosa.jpg',
+    imageUrl: '/visa-img/br-card.jpg',
+    imageUrlLarge: '/visa-img/br-banner.jpg',
     tourist: {
       entryType: 'multiple', stayDays: 90, validityDays: 365,
       tiers: [{ tier: 'standard', label: 'Standard', processingDays: '15-20', price: 240 }],

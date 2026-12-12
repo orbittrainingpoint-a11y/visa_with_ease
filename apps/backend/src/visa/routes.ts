@@ -9,7 +9,7 @@
 
 import { randomUUID } from 'node:crypto';
 import express, { type Request, type RequestHandler, type Response } from 'express';
-import { getSku, listCatalog } from './catalog.js';
+import { getSku, listCatalog, type VisaSku } from './catalog.js';
 import { getVisaFileUrl, pickVendorForOrder, saveVisaFile, type VisaOrder, type VisaRepo } from './store.js';
 import { uploadProblem } from '../services/compliance.js';
 import { analyzeDocument } from '../services/documentAnalysis.js';
@@ -23,6 +23,15 @@ function statusUrl(order: VisaOrder): string {
   const base = process.env.FRONTEND_URL ?? 'http://localhost:5174';
   const token = order.guestAccessToken ? `&token=${order.guestAccessToken}` : '';
   return `${base}/visa/status?id=${order.id}${token}`;
+}
+
+function cardView(s: VisaSku) {
+  return {
+    skuCode: s.skuCode, destination: s.destination, region: s.region, nationality: s.nationality,
+    category: s.category, categoryLabel: s.categoryLabel, tier: s.tier, tierLabel: s.tierLabel,
+    processingDays: s.processingDays, entryType: s.entryType, price: s.price, cardFlag: s.cardFlag,
+    imageUrl: s.imageUrl,
+  };
 }
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
@@ -131,7 +140,20 @@ export function visaRouter(
     const nationality = clean(req.query.nationality, 80);
     const destination = clean(req.query.destination, 80);
     const category = clean(req.query.category, 20);
-    res.json({ skus: listCatalog(nationality, destination, category) });
+    const skus = listCatalog(nationality, destination, category);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    // ?view=card — just what a search/results card needs. The full SKU (documents, steps, FAQs,
+    // notes) is ~5 KB each and was making the search page download ~2 MB.
+    if (req.query.view === 'card') return res.json({ skus: skus.map(cardView) });
+    res.json({ skus });
+  }));
+
+  /** One SKU by code — what the application form needs, instead of the whole catalog. */
+  router.get('/visa/catalog/sku/:skuCode', wrap(async (req, res) => {
+    const sku = getSku(String(req.params.skuCode ?? ''));
+    if (!sku) return res.status(404).json({ error: { code: 'SKU_NOT_FOUND', message: 'That visa is not available' } });
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json({ sku });
   }));
 
   // ── Buyer (signed in) ─────────────────────────────────────────────────────────────────────────

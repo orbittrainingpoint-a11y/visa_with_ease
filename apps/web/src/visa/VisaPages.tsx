@@ -96,7 +96,7 @@ function useCatalog(category?: VisaCategory): VisaSku[] | null {
   const [skus, setSkus] = useState<VisaSku[] | null>(null);
   useEffect(() => {
     setSkus(null);
-    const qs = category ? `?category=${category}` : '';
+    const qs = `?view=card${category ? `&category=${category}` : ''}`;
     buyerApi<{ skus: VisaSku[] }>(`/visa/catalog${qs}`).then((d) => setSkus(d.skus)).catch(() => setSkus([]));
   }, [category]);
   return skus;
@@ -405,7 +405,7 @@ export function VisaResultsPage() {
   useEffect(() => {
     if (!nationality) return;
     setError(''); setSkus(null);
-    buyerApi<{ skus: VisaSku[] }>(`/visa/catalog?nationality=${encodeURIComponent(nationality)}&category=${category}`)
+    buyerApi<{ skus: VisaSku[] }>(`/visa/catalog?view=card&nationality=${encodeURIComponent(nationality)}&category=${category}`)
       .then((d) => setSkus(d.skus))
       .catch((e: Error) => setError(e.message));
   }, [nationality, category]);
@@ -669,7 +669,7 @@ export function VisaApplicationWizard() {
 
   useEffect(() => {
     if (!skuCode) return;
-    buyerApi<{ skus: VisaSku[] }>('/visa/catalog').then((d) => setSku(d.skus.find((s) => s.skuCode === skuCode) ?? null)).catch(() => setSku(null));
+    buyerApi<{ sku: VisaSku }>(`/visa/catalog/sku/${encodeURIComponent(skuCode)}`).then((d) => setSku(d.sku)).catch(() => setSku(null));
   }, [skuCode]);
 
   if (!skuCode) return <Navigate to="/visa" replace />;

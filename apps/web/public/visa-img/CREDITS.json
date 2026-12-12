@@ -1,0 +1,117 @@
+[
+  {
+    "code": "AE",
+    "destination": "United Arab Emirates",
+    "source": "https://en.wikipedia.org/wiki/File:Burj_Khalifa_2021.jpg"
+  },
+  {
+    "code": "SA",
+    "destination": "Saudi Arabia",
+    "source": "https://commons.wikimedia.org/wiki/File:Riyadh_Skyline.jpg"
+  },
+  {
+    "code": "QA",
+    "destination": "Qatar",
+    "source": "https://commons.wikimedia.org/wiki/File:The_Pearl_Marina_in_Nov_2013.jpg"
+  },
+  {
+    "code": "OM",
+    "destination": "Oman",
+    "source": "https://commons.wikimedia.org/wiki/File:Al_Alam_Palace.jpg"
+  },
+  {
+    "code": "BH",
+    "destination": "Bahrain",
+    "source": "https://commons.wikimedia.org/wiki/File:Manama%2C_Bahrain_Decembre_2014.jpg"
+  },
+  {
+    "code": "TR",
+    "destination": "Turkey",
+    "source": "https://commons.wikimedia.org/wiki/File:Historical_peninsula_and_modern_skyline_of_Istanbul.jpg"
+  },
+  {
+    "code": "EU",
+    "destination": "Schengen area",
+    "source": "https://commons.wikimedia.org/wiki/File:La_Tour_Eiffel_vue_de_la_Tour_Saint-Jacques%2C_Paris_ao%C3%BBt_2014_%282%29.jpg"
+  },
+  {
+    "code": "GB",
+    "destination": "United Kingdom",
+    "source": "https://commons.wikimedia.org/wiki/File:London_Skyline_%28125508655%29.jpeg"
+  },
+  {
+    "code": "CH",
+    "destination": "Switzerland",
+    "source": "https://commons.wikimedia.org/wiki/File:Goldswil-Viadukt_Panorama_mit_Interlaken_im_Hintergrund_2.jpg"
+  },
+  {
+    "code": "TH",
+    "destination": "Thailand",
+    "source": "https://commons.wikimedia.org/wiki/File:4Y1A1159_Bangkok_%2833536795515%29.jpg"
+  },
+  {
+    "code": "VN",
+    "destination": "Vietnam",
+    "source": "https://commons.wikimedia.org/wiki/File:Ha_Long_Bay_in_2019.jpg"
+  },
+  {
+    "code": "MY",
+    "destination": "Malaysia",
+    "source": "https://commons.wikimedia.org/wiki/File:Bukit_Bintang_junction_in_2024_2.jpg"
+  },
+  {
+    "code": "SG",
+    "destination": "Singapore",
+    "source": "https://commons.wikimedia.org/wiki/File:Marina_Bay_Singapore-3499.jpg"
+  },
+  {
+    "code": "LK",
+    "destination": "Sri Lanka",
+    "source": "https://commons.wikimedia.org/wiki/File:Sigiriya_%28141688197%29.jpeg"
+  },
+  {
+    "code": "JP",
+    "destination": "Japan",
+    "source": "https://commons.wikimedia.org/wiki/File:View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg"
+  },
+  {
+    "code": "KR",
+    "destination": "South Korea",
+    "source": "https://commons.wikimedia.org/wiki/File:%EC%A4%91%ED%99%94%EC%A0%84%EC%9D%98_%EB%82%AE.jpg"
+  },
+  {
+    "code": "AU",
+    "destination": "Australia",
+    "source": "https://commons.wikimedia.org/wiki/File:Sydney_Opera_House_and_Harbour_Bridge_Dusk_%282%29_2019-06-21.jpg"
+  },
+  {
+    "code": "EG",
+    "destination": "Egypt",
+    "source": "https://commons.wikimedia.org/wiki/File:Pyramids_of_the_Giza_Necropolis.jpg"
+  },
+  {
+    "code": "KE",
+    "destination": "Kenya",
+    "source": "https://commons.wikimedia.org/wiki/File:Sunset_and_clouds_over_Maasai_Mara_savanna_landscape%2C_Kenya.jpg"
+  },
+  {
+    "code": "TZ",
+    "destination": "Tanzania",
+    "source": "https://commons.wikimedia.org/wiki/File:Serengeti-Landscape-2012.JPG"
+  },
+  {
+    "code": "US",
+    "destination": "United States",
+    "source": "https://commons.wikimedia.org/wiki/File:View_of_Empire_State_Building_from_Rockefeller_Center_New_York_City_dllu_%28cropped%29.jpg"
+  },
+  {
+    "code": "CA",
+    "destination": "Canada",
+    "source": "https://commons.wikimedia.org/wiki/File:Toronto_Skyline_from_Snake_Island%2C_September_11_2026_%2801%29.jpg"
+  },
+  {
+    "code": "BR",
+    "destination": "Brazil",
+    "source": "https://commons.wikimedia.org/wiki/File:Cidade_Maravilhosa.jpg"
+  }
+]

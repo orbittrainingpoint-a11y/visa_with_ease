@@ -11,6 +11,7 @@ import { autoAssignIfEnabled, visaRouter } from './visa/routes.js';
 import { createVisaRepo, readVisaFile } from './visa/store.js';
 import { OAuth2Client } from 'google-auth-library';
 import helmet from 'helmet';
+import compression from 'compression';
 import jwt from 'jsonwebtoken';
 import { rateLimit } from 'express-rate-limit';
 import {
@@ -208,6 +209,8 @@ export function createApp(services: Services = createServices(), options: AppOpt
 
   app.use(traceMiddleware);
   app.use(helmet());
+  // gzip JSON responses — the visa catalog alone is several hundred KB of text per page.
+  app.use(compression());
   const allowedOrigins = process.env.CORS_ORIGINS?.split(',').map(s => s.trim()).filter(Boolean);
   // Outside production, fall back to allowing any origin so local dev never silently
   // breaks login/API calls just because CORS_ORIGINS isn't set in .env.

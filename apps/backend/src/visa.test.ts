@@ -85,3 +85,22 @@ test('Uploads are really kept, and the admin can open them; strangers cannot', a
   const notAdmin = await fetch(`${base}/admin/visa-orders/${id}/documents/passport`, { headers: { authorization: `Bearer ${consumer}` } });
   assert.equal(notAdmin.status, 403, 'signed in but not an admin');
 });
+
+test('Catalog — card view is slim, single-SKU lookup works, responses are gzipped', async () => {
+  const full = await call('GET', '/visa/catalog?category=tourist');
+  const card = await call('GET', '/visa/catalog?view=card&category=tourist');
+  assert.equal(card.body.skus.length, full.body.skus.length, 'same SKUs either way');
+  assert.equal(card.body.skus[0].documents, undefined, 'card view leaves out the heavy fields');
+  assert.ok(JSON.stringify(card.body).length * 5 < JSON.stringify(full.body).length, 'card view is a fraction of the size');
+  assert.match(card.body.skus[0].imageUrl, /^\/visa-img\/[a-z]{2}-card\.jpg$/, 'images are self-hosted');
+
+  const code = full.body.skus[0].skuCode as string;
+  const one = await call('GET', `/visa/catalog/sku/${code}`);
+  assert.equal(one.res.status, 200);
+  assert.equal(one.body.sku.skuCode, code);
+  assert.ok(Array.isArray(one.body.sku.documents));
+  assert.equal((await call('GET', '/visa/catalog/sku/NOPE')).res.status, 404);
+
+  const gz = await fetch(`${base}/visa/catalog?category=tourist`, { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(gz.headers.get('content-encoding'), 'gzip');
+});

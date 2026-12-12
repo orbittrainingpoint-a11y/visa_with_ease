@@ -683,9 +683,10 @@ function PublicSite() {
       <Route path="/visa/status" element={<PublicPage><VisaStatusPage /></PublicPage>} />
       <Route path="/vendor" element={<VendorSignInPage />} />
       <Route path="/vendor/orders" element={<VendorDashboardPage />} />
-      <Route path="/pricing" element={<PublicPage><PricingPage /></PublicPage>} />
+      {/* Paid plans and partner offers don't apply on the free eligibility-check site. */}
+      <Route path="/pricing" element={isEligibilitySite() ? <Navigate to="/visa" replace /> : <PublicPage><PricingPage /></PublicPage>} />
       <Route path="/help" element={<PublicPage><HelpCenter /></PublicPage>} />
-      <Route path="/partners" element={<PublicPage><EcosystemPartners /></PublicPage>} />
+      <Route path="/partners" element={isEligibilitySite() ? <Navigate to="/visa" replace /> : <PublicPage><EcosystemPartners /></PublicPage>} />
       <Route path="/visa-calculator" element={<PublicPage><VisaCalculator /></PublicPage>} />
       <Route path="/bank-balance" element={<PublicPage><BankBalance /></PublicPage>} />
       <Route path="/embassy-finder" element={<PublicPage><EmbassyFinder /></PublicPage>} />
@@ -699,21 +700,32 @@ function PublicSite() {
 // ── Shared chrome for public utility/legal pages (tool pages that also live
 // inside the authenticated shell reuse the same component, just without this
 // wrapper — the sidebar/topbar there already provides navigation) ───────────
+/** app.visawithease.com is the free eligibility-check site: no paid plans or partner offers there.
+ *  www serves the same build, so this is decided by hostname (and by being on a /visa page). */
+function isEligibilitySite(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname.startsWith('app.') || window.location.pathname.startsWith('/visa');
+}
+
 function PublicNav() {
   const navigate = useNavigate();
+  const eligibility = isEligibilitySite();
+  const links = eligibility
+    ? ([['Check eligibility', '/visa'], ['Blog', '/blog'], ['Help Centre', '/help']] as const)
+    : ([['Pricing', '/pricing'], ['Blog', '/blog'], ['Help Centre', '/help'], ['Partners', '/partners']] as const);
   return (
     <nav className="top-nav nav-solid">
-      <button className="logo nav-logo" onClick={() => navigate('/')}>
+      <button className="logo nav-logo" onClick={() => navigate(eligibility ? '/visa' : '/')}>
         <img src="/logo-icon.png" alt="" /><span className="logo-word"><b>Visa</b> With <b className="logo-ease">Ease</b></span>
       </button>
       <div className="nav-links">
-        {([['Pricing', '/pricing'], ['Blog', '/blog'], ['Help Centre', '/help'], ['Partners', '/partners']] as const).map(([label, path]) => (
+        {links.map(([label, path]) => (
           <button key={path} className="nav-lnk" onClick={() => navigate(path)}>{label}</button>
         ))}
       </div>
       <div className="nav-actions">
         <button className="btn-ghost nav-sign" onClick={() => navigate('/app')}>Sign in</button>
-        <button className="btn-primary nav-cta" onClick={() => navigate('/app')}>Start free</button>
+        <button className="btn-primary nav-cta" onClick={() => navigate(eligibility ? '/visa' : '/app')}>{eligibility ? 'Free check' : 'Start free'}</button>
       </div>
     </nav>
   );
@@ -721,11 +733,12 @@ function PublicNav() {
 
 function PublicFooter() {
   const navigate = useNavigate();
+  const eligibility = isEligibilitySite();
   const cols: [string, string, string][] = [
-    ['Explore', '/pricing', 'Pricing'],
+    ...(eligibility ? [['Explore', '/visa', 'Free eligibility check'] as [string, string, string]] : [['Explore', '/pricing', 'Pricing'] as [string, string, string]]),
     ['Explore', '/blog', 'Blog'],
     ['Explore', '/help', 'Help Centre'],
-    ['Explore', '/partners', 'Partners'],
+    ...(eligibility ? [] : [['Explore', '/partners', 'Partners'] as [string, string, string]]),
     ['Tools', '/visa-calculator', 'Visa Calculator'],
     ['Tools', '/bank-balance', 'Bank Balance'],
     ['Tools', '/embassy-finder', 'Embassy Finder'],
@@ -741,7 +754,7 @@ function PublicFooter() {
         <div className="footer-brand">
           <div className="logo"><img src="/logo-icon.png" alt="" /><span className="logo-word"><b>Visa</b> With <b className="logo-ease">Ease</b></span></div>
           <p className="footer-tag">AI-powered visa auditing for the modern traveller.</p>
-          <p className="footer-legal">© 2026 Visa With Ease Inc. · GDPR · UAE PDPL · SOC 2</p>
+          <p className="footer-legal">© 2026 Visa With Ease Inc. · GDPR · UAE PDPL</p>
         </div>
         {Object.entries(groups).map(([cat, links]) => (
           <div key={cat} className="footer-col">

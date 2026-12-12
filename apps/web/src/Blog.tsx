@@ -358,7 +358,7 @@ function BlogSimpleFooter({ nav }: { nav: (p: string) => void }) {
         <div className="footer-brand">
           <div className="logo"><img src="/logo-icon.png" alt="" /><span className="logo-word"><b>Visa</b> With <b className="logo-ease">Ease</b></span></div>
           <p className="footer-tag">AI-powered visa auditing for the modern traveller.</p>
-          <p className="footer-legal">© 2026 Visa With Ease Inc. · GDPR · UAE PDPL · SOC 2</p>
+          <p className="footer-legal">© 2026 Visa With Ease Inc. · GDPR · UAE PDPL</p>
         </div>
         <div className="footer-col">
           <h4 className="footer-head">Explore</h4>

@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Request, type RequestHandler, type Response } from 'express';
 import { getSku, listCatalog, type VisaSku } from './catalog.js';
-import { getVisaFileUrl, pickVendorForOrder, saveVisaFile, type VisaOrder, type VisaRepo, type VisaTravelerDetails } from './store.js';
+import { getVisaFileUrl, pickVendorForOrder, saveVisaFile, visaFrontendUrl, type VisaOrder, type VisaRepo, type VisaTravelerDetails } from './store.js';
 import { uploadProblem } from '../services/compliance.js';
 import { analyzeDocument } from '../services/documentAnalysis.js';
 import { createRazorpayOrder, isRazorpayConfigured, razorpayKeyId, verifyRazorpaySignature } from '../services/razorpay.js';
@@ -20,7 +20,7 @@ import { appendAuditLog } from '../services/appStore.js';
 /** Where a guest can reopen this application without an account — emailed to them and handed
  *  back from /submit so the client can show/bookmark it immediately. */
 function statusUrl(order: VisaOrder): string {
-  const base = process.env.FRONTEND_URL ?? 'http://localhost:5174';
+  const base = visaFrontendUrl();
   const token = order.guestAccessToken ? `&token=${order.guestAccessToken}` : '';
   return `${base}/visa/status?id=${order.id}${token}`;
 }

@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, CheckCircle2, Clock, FileCheck2, FileText, MapPin, MessageCircle, Plane, Search, Share2, ShieldCheck,
-  Star, Upload, UserPlus, Users, XCircle,
+  Upload, UserPlus, Users, XCircle,
 } from 'lucide-react';
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:3001';
 const SESSION_KEY = 'visaiq.session';
@@ -142,6 +142,20 @@ function WhatsAppButton() {
       <MessageCircle size={22} color="#fff" fill="#25D366" />
     </a>
   );
+}
+
+/** Native share sheet where the browser has one (phones), otherwise copy the link. */
+async function sharePage(title: string, note: (s: string) => void) {
+  const url = window.location.href;
+  try {
+    if (navigator.share) { await navigator.share({ title, url }); return; }
+    await navigator.clipboard.writeText(url);
+    note('Link copied');
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return; // closed the share sheet
+    note('Copy the address bar to share');
+  }
+  setTimeout(() => note(''), 2500);
 }
 
 function Brand() {
@@ -287,7 +301,11 @@ export function VisaSearchPage() {
                 <Search size={18} color="#fff" />
               </button>
             </div>
-            <p style={{ ...muted, fontSize: 12, marginTop: 10 }}>Supporting Indian passport holders today — more nationalities are on the way.</p>
+            {nationalities.length > 0 && (
+              <p style={{ ...muted, fontSize: 12, marginTop: 10 }}>
+                Free checks for {nationalities.length} nationalities across {destinations.length} destinations.
+              </p>
+            )}
           </div>
 
           <div className="visa-hero-collage" style={{ position: 'relative', height: 420 }}>
@@ -325,7 +343,7 @@ export function VisaSearchPage() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={18} color="#0EA772" />
-          <span style={{ fontSize: 13.5, color: '#334155', fontWeight: 600 }}>Documents encrypted end to end</span>
+          <span style={{ fontSize: 13.5, color: '#334155', fontWeight: 600 }}>Documents seen only by our review team</span>
         </div>
       </div>
 
@@ -378,7 +396,7 @@ export function VisaSearchPage() {
             <h2 style={{ fontSize: 24, marginBottom: 10, color: '#fff' }}>Ready to check your eligibility?</h2>
             <p style={{ margin: 0, color: '#B9C4D6', fontSize: 14 }}>It's free, and takes a few minutes.</p>
           </div>
-          <Link to="/visa/results?nat=India&cat=tourist" className="visa-pill-btn">Browse all destinations</Link>
+          <Link to={`/visa/results?nat=${encodeURIComponent(nationality || 'India')}&cat=${category}`} className="visa-pill-btn">Browse all destinations</Link>
         </div>
       </div>
 
@@ -442,7 +460,8 @@ export function VisaResultsPage() {
       </div>
 
       <div className="visa-category-tabs" style={{ marginBottom: 20 }}>
-        {([['recommended', 'Recommended'], ['price', 'Cheapest first'], ['speed', 'Fastest first']] as const).map(([v, label]) => (
+        {/* No "cheapest first": prices aren't shown on this free-check site (and are placeholders). */}
+        {([['recommended', 'Recommended'], ['speed', 'Fastest first']] as const).map(([v, label]) => (
           <button key={v} type="button" className={`visa-pill-ghost${sort === v ? ' active' : ''}`} onClick={() => setSort(v)}>{label}</button>
         ))}
       </div>
@@ -481,6 +500,7 @@ export function VisaDestinationPage() {
   const [skus, setSkus] = useState<VisaSku[] | null>(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<DetailTab>('about');
+  const [shareNote, setShareNote] = useState('');
   const [selectedCode, setSelectedCode] = useState('');
 
   useEffect(() => {
@@ -525,12 +545,15 @@ export function VisaDestinationPage() {
               <p style={{ margin: '6px 0 0', color: 'rgba(255,255,255,0.85)', fontSize: 14 }}>For {nationality} nationals</p>
             </div>
             <div style={{ position: 'absolute', right: 20, top: 20, display: 'flex', gap: 8 }}>
-              <span style={{ width: 36, height: 36, borderRadius: 999, background: 'rgba(255,255,255,0.18)', display: 'grid', placeItems: 'center' }}><Share2 size={15} color="#fff" /></span>
+              <button type="button" aria-label="Share this page" onClick={() => void sharePage(`${destination} visa — free eligibility check`, setShareNote)}
+                style={{ width: 36, height: 36, borderRadius: 999, background: 'rgba(255,255,255,0.18)', display: 'grid', placeItems: 'center', border: 'none', cursor: 'pointer' }}>
+                <Share2 size={15} color="#fff" />
+              </button>
+              {shareNote && <span style={{ alignSelf: 'center', fontSize: 12, fontWeight: 700, color: '#fff', background: 'rgba(0,0,0,0.45)', borderRadius: 8, padding: '4px 8px' }}>{shareNote}</span>}
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 28, margin: '20px 0 6px', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Star size={16} fill="#F59E0B" color="#F59E0B" /><strong style={{ fontSize: 13.5 }}>4.8</strong><span style={{ fontSize: 13, color: '#94A3B8' }}>reviews</span></div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><ShieldCheck size={16} color="#0EA772" /><span style={{ fontSize: 13, color: '#334155' }}>Checked by our visa specialists</span></div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CheckCircle2 size={16} color="#0EA772" /><span style={{ fontSize: 13, color: '#334155' }}>Free check, not an embassy guarantee</span></div>
           </div>
@@ -579,7 +602,10 @@ export function VisaDestinationPage() {
                       <FileText size={16} color="#1A56DB" /><span style={{ fontSize: 13.5 }}>{d}</span>
                     </div>
                   ))}
-                  <p style={{ fontSize: 12, color: '#94A3B8', marginTop: 12 }}>Visa rules and required documents are set by each government and can change without notice.</p>
+                  <p style={{ fontSize: 12, color: '#94A3B8', marginTop: 12 }}>
+                    This is general guidance. Visa rules and required documents are set by each government, can differ by nationality,
+                    and change without notice — our team confirms what applies to you when we review your check.
+                  </p>
                 </div>
               )}
 
@@ -622,9 +648,6 @@ export function VisaDestinationPage() {
               <p style={{ ...muted, fontSize: 13 }}>
                 Upload your documents and we'll tell you whether you're eligible to apply for this {destination} {selected.categoryLabel.toLowerCase()} visa — no payment, no account needed.
               </p>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#334155' }}>
-                <Users size={15} /> 1 traveler
-              </div>
               <Link to={`/visa/apply?sku=${encodeURIComponent(selectedCode)}`} className="visa-pill-btn" style={{ width: '100%', justifyContent: 'center', fontSize: 15.5, padding: 15 }}>
                 Start your free eligibility check
               </Link>

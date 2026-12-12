@@ -117,7 +117,7 @@ export async function sendEligibilityResultEmail(to: string, destination: string
 export async function sendNewEligibilityCheckTeamEmail(check: { id: string; destination: string; categoryLabel: string; nationality: string; applicantName: string; applicantEmail: string; phone?: string; documentCount: number }): Promise<boolean> {
   const to = process.env.TEAM_NOTIFY_EMAIL || process.env.SMTP_USER;
   if (!to) return false;
-  const adminUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:5174'}/admin/visa`;
+  const adminUrl = `${(process.env.VISA_FRONTEND_URL || process.env.FRONTEND_URL || 'http://localhost:5174').replace(/\/+$/, '')}/admin/visa`;
   const row = (k: string, v: string) => `<tr><td style="color:#64748B;padding:4px 12px 4px 0">${k}</td><td style="color:#0F172A;font-weight:600">${escapeHtml(v)}</td></tr>`;
   return sendEmail(to, `New eligibility check: ${check.destination} (${check.applicantName})`, `
     <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px">

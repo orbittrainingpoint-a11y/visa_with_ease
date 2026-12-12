@@ -307,3 +307,12 @@ export async function getVisaFileUrl(storagePath: string): Promise<string | null
     return null;
   }
 }
+
+/** Base URL of the eligibility-check site (app.visawithease.com) for links in emails. Separate
+ *  from FRONTEND_URL, which points at www for the rest of the product. */
+export function visaFrontendUrl(): string {
+  const url = process.env.VISA_FRONTEND_URL || process.env.FRONTEND_URL;
+  if (url) return url.replace(/\/+$/, '');
+  if (process.env.NODE_ENV === 'production') console.error('[visa] VISA_FRONTEND_URL / FRONTEND_URL is not set — emailed links will point at localhost');
+  return 'http://localhost:5174';
+}

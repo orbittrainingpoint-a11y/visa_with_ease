@@ -8,7 +8,7 @@ import express from 'express';
 import { b2bRouter } from './b2b/routes.js';
 import { createB2BRepo } from './b2b/store.js';
 import { autoAssignIfEnabled, visaRouter } from './visa/routes.js';
-import { createVisaRepo, readVisaFile } from './visa/store.js';
+import { createVisaRepo, readVisaFile, visaFrontendUrl } from './visa/store.js';
 import { OAuth2Client } from 'google-auth-library';
 import helmet from 'helmet';
 import compression from 'compression';
@@ -1426,7 +1426,7 @@ export function createApp(services: Services = createServices(), options: AppOpt
       await visaRepo.saveOrder(order);
       await appendAuditLog({ actor: req.user!.email ?? req.user!.uid, action: 'REVIEW_VISA_ELIGIBILITY', resource: `${order.id}:${eligibilityStatus}`, ip: req.ip ?? '?' });
       if (isEmailConfigured()) {
-        const base = process.env.FRONTEND_URL ?? 'http://localhost:5174';
+        const base = visaFrontendUrl();
         const token = order.guestAccessToken ? `&token=${order.guestAccessToken}` : '';
         const url = `${base}/visa/status?id=${order.id}${token}`;
         try { await sendEligibilityResultEmail(order.email, order.destination, order.categoryLabel, eligibilityStatus === 'eligible', order.eligibilityNotes, url); } catch { /* best-effort */ }

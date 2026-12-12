@@ -401,6 +401,8 @@ export function VisaResultsPage() {
   const [skus, setSkus] = useState<VisaSku[] | null>(null);
 
   useEffect(() => { setNatInput(nationality); }, [nationality]);
+  const allForCategory = useCatalog(category);
+  const nationalities = useMemo(() => Array.from(new Set((allForCategory ?? []).map((s) => s.nationality))).sort(), [allForCategory]);
 
   useEffect(() => {
     if (!nationality) return;
@@ -430,10 +432,13 @@ export function VisaResultsPage() {
         <label className="visa-pill-field">
           <span style={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%' }}>
             <span className="visa-pill-field-label">Nationality</span>
-            <input value={natInput} onChange={(e) => setNatInput(e.target.value)} />
+            {/* A list, not free text — a typo used to return "no visas found". */}
+            <select value={natInput} onChange={(e) => { setNatInput(e.target.value); setParams({ nat: e.target.value, cat: category }); }}>
+              {!nationalities.includes(natInput) && <option value={natInput}>{natInput}</option>}
+              {nationalities.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
           </span>
         </label>
-        <button type="button" className="visa-pill-btn" style={{ margin: 8, borderRadius: 14 }} onClick={() => setParams({ nat: natInput, cat: category })} disabled={!natInput}>Update</button>
       </div>
 
       <div className="visa-category-tabs" style={{ marginBottom: 20 }}>
@@ -541,7 +546,7 @@ export function VisaDestinationPage() {
               {tab === 'about' && (
                 <div style={{ display: 'grid', gap: 18 }}>
                   <p style={muted}>
-                    {selected.howToApply[0]} Submit your details and documents here for a free eligibility check — our
+                    {/[.!?]$/.test(selected.howToApply[0] ?? '') ? selected.howToApply[0] : `${selected.howToApply[0] ?? ''}.`} Submit your details and documents here for a free eligibility check — our
                     team reviews them and tells you whether you can go ahead and apply with {destination}'s immigration authority.
                   </p>
                   <div className="visa-fact-grid">
@@ -647,88 +652,170 @@ const WIZARD_STEPS: Array<[WizardStep, string]> = [
   [1, 'Traveler & passport'], [2, 'Photo & documents'], [3, 'Review & submit'],
 ];
 
+/** What the server accepts (see ALLOWED_UPLOAD_MIME / MAX_UPLOAD_BYTES in the backend). */
+const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+const MIME_BY_EXTENSION: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic' };
+const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/jpeg,image/png,image/heic';
+const IMAGE_ACCEPT = '.jpg,.jpeg,.png,.heic,image/jpeg,image/png,image/heic';
+
+/** Browsers often report an empty type for HEIC (and sometimes PDF) — fall back to the extension
+ *  instead of guessing "image/jpeg", which the server would then store under the wrong type. */
+function uploadMime(f: File): string | null {
+  const fromType = f.type.toLowerCase();
+  if (Object.values(MIME_BY_EXTENSION).includes(fromType)) return fromType;
+  return MIME_BY_EXTENSION[f.name.split('.').pop()?.toLowerCase() ?? ''] ?? null;
+}
+function fileProblem(f: File, imagesOnly = false): string | null {
+  const mime = uploadMime(f);
+  if (!mime || (imagesOnly && mime === 'application/pdf')) return `${f.name}: use ${imagesOnly ? 'a JPG, PNG or HEIC image' : 'a PDF, JPG, PNG or HEIC file'}.`;
+  if (f.size > UPLOAD_MAX_BYTES) return `${f.name} is larger than 10 MB — try a smaller or lower-resolution copy.`;
+  return null;
+}
+
+interface TravelerForm { name: string; dateOfBirth: string; passportNumber: string; nationality: string; email: string; phone: string }
+/** Survives a refresh (per visa, per tab) so a reload doesn't throw away a half-done check. Files
+ *  themselves can't be kept by the browser — only which ones were already uploaded. Cleared on submit. */
+interface WizardDraft { orderId: string | null; token: string | null; step: WizardStep; traveler: TravelerForm; passportName: string; photoName: string; supportingNames: string[] }
+const draftKey = (skuCode: string) => `visa.wizard.${skuCode}`;
+function loadDraft(skuCode: string): WizardDraft | null {
+  try { const raw = sessionStorage.getItem(draftKey(skuCode)); return raw ? (JSON.parse(raw) as WizardDraft) : null; } catch { return null; }
+}
+
 export function VisaApplicationWizard() {
   const [params] = useSearchParams();
   const skuCode = params.get('sku') ?? '';
-  const [step, setStep] = useState<WizardStep>(1);
-  const [orderId, setOrderId] = useState<string | null>(null);
-  const [guestAccessToken, setGuestAccessToken] = useState<string | null>(null);
+  const initial = useMemo(() => loadDraft(skuCode), [skuCode]);
+  const [step, setStep] = useState<WizardStep>(initial?.step ?? 1);
+  const [orderId, setOrderId] = useState<string | null>(initial?.orderId ?? null);
+  const [guestAccessToken, setGuestAccessToken] = useState<string | null>(initial?.token ?? null);
   const [sku, setSku] = useState<VisaSku | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [traveler, setTraveler] = useState({ name: '', dateOfBirth: '', passportNumber: '', nationality: '', email: sessionEmail() ?? '' });
+  const [traveler, setTraveler] = useState<TravelerForm>(initial?.traveler ?? { name: '', dateOfBirth: '', passportNumber: '', nationality: '', email: sessionEmail() ?? '', phone: '' });
   const [passportFile, setPassportFile] = useState<File | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [supportingFiles, setSupportingFiles] = useState<File[]>([]);
-  const [passportAnalysis, setPassportAnalysis] = useState<{ score: number; findings: Array<{ id: string; title: string; description: string; severity: string }> } | null>(null);
+  // Names of files already stored on the server — so Back/Next or a retry never uploads twice.
+  const [passportName, setPassportName] = useState(initial?.passportName ?? '');
+  const [photoName, setPhotoName] = useState(initial?.photoName ?? '');
+  const [supportingNames, setSupportingNames] = useState<string[]>(initial?.supportingNames ?? []);
+  const [passportAnalysis, setPassportAnalysis] = useState<{ score: number } | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [statusUrl, setStatusUrl] = useState('');
 
   const signedIn = !!tokenFrom(SESSION_KEY);
-  const orderHeaders = !signedIn && guestAccessToken ? { 'x-order-token': guestAccessToken } : undefined;
+  const orderHeaders = (token = guestAccessToken) => (!signedIn && token ? { 'x-order-token': token } : undefined);
 
   useEffect(() => {
     if (!skuCode) return;
     buyerApi<{ sku: VisaSku }>(`/visa/catalog/sku/${encodeURIComponent(skuCode)}`).then((d) => setSku(d.sku)).catch(() => setSku(null));
   }, [skuCode]);
+  // The nationality the applicant searched with is almost always their own.
+  useEffect(() => {
+    if (sku && !traveler.nationality) setTraveler((t) => ({ ...t, nationality: sku.nationality }));
+  }, [sku]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!skuCode || submitted) return;
+    const draft: WizardDraft = { orderId, token: guestAccessToken, step, traveler, passportName, photoName, supportingNames };
+    try { sessionStorage.setItem(draftKey(skuCode), JSON.stringify(draft)); } catch { /* storage full/blocked — just no resume */ }
+  }, [skuCode, submitted, orderId, guestAccessToken, step, traveler, passportName, photoName, supportingNames]);
 
   if (!skuCode) return <Navigate to="/visa" replace />;
 
+  function startOver() {
+    sessionStorage.removeItem(draftKey(skuCode));
+    window.location.reload();
+  }
+
+  /** A 409 means this check was already submitted (e.g. from another tab) — nothing to resume. */
+  function handleError(e: unknown) {
+    const err = e as Error & { code?: string; status?: number };
+    if (err.code === 'ALREADY_SUBMITTED' || err.status === 404) sessionStorage.removeItem(draftKey(skuCode));
+    setError(err.message);
+  }
+
+  async function upload(id: string, kind: 'passport' | 'photo' | 'supporting', f: File, token: string | null) {
+    const imageBase64 = await fileToBase64(f);
+    return buyerApi<{ analysis: { score: number } | null }>(`/visa/orders/${id}/documents`, {
+      body: { kind, fileName: f.name, mimeType: uploadMime(f), imageBase64 }, headers: orderHeaders(token),
+    });
+  }
+
   async function submitStep1() {
-    if (!traveler.name || !traveler.dateOfBirth || !traveler.passportNumber || !traveler.nationality || !traveler.email) {
-      setError('Fill in every field, including your email.'); return;
+    const t = traveler;
+    if (!t.name || !t.dateOfBirth || !t.passportNumber || !t.nationality || !t.email || !t.phone) {
+      setError('Fill in every field, including your email and phone number.'); return;
     }
-    if (!passportFile) { setError('Upload a photo or scan of your passport — our team needs it to check your eligibility.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t.email)) { setError('Enter a valid email address — we send your result there.'); return; }
+    if (!passportFile && !passportName) { setError('Upload a photo or scan of your passport — our team needs it to check your eligibility.'); return; }
+    if (passportFile) { const p = fileProblem(passportFile); if (p) { setError(p); return; } }
     setBusy(true); setError('');
     try {
-      const { order, guestAccessToken: newToken } = await buyerApi<{ order: { id: string }; guestAccessToken: string | null }>('/visa/orders', {
-        body: { skuCode, email: traveler.email, travelerDetails: traveler },
-      });
-      setOrderId(order.id);
-      if (newToken) setGuestAccessToken(newToken);
-      if (passportFile) {
-        const imageBase64 = await fileToBase64(passportFile);
-        const res = await buyerApi<{ analysis: typeof passportAnalysis }>(`/visa/orders/${order.id}/documents`, {
-          body: { kind: 'passport', fileName: passportFile.name, mimeType: passportFile.type || 'image/jpeg', imageBase64 },
-          headers: newToken ? { 'x-order-token': newToken } : undefined,
-        });
+      const travelerDetails = { name: t.name, dateOfBirth: t.dateOfBirth, passportNumber: t.passportNumber, nationality: t.nationality, phone: t.phone };
+      let id = orderId, token = guestAccessToken;
+      if (!id) {
+        const res = await buyerApi<{ order: { id: string }; guestAccessToken: string | null }>('/visa/orders', { body: { skuCode, email: t.email, travelerDetails } });
+        id = res.order.id; token = res.guestAccessToken;
+        setOrderId(id); setGuestAccessToken(token);
+      } else {
+        await buyerApi(`/visa/orders/${id}`, { method: 'PATCH', body: { travelerDetails }, headers: orderHeaders(token) });
+      }
+      if (passportFile && passportFile.name !== passportName) {
+        const res = await upload(id, 'passport', passportFile, token);
+        setPassportName(passportFile.name);
         setPassportAnalysis(res.analysis ?? null);
       }
       setStep(2);
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    } catch (e) { handleError(e); } finally { setBusy(false); }
   }
 
   async function submitStep2() {
     if (!orderId) return;
+    if (photoFile) { const p = fileProblem(photoFile, true); if (p) { setError(p); return; } }
+    for (const f of supportingFiles) { const p = fileProblem(f); if (p) { setError(p); return; } }
     setBusy(true); setError('');
     try {
-      if (photoFile) {
-        const imageBase64 = await fileToBase64(photoFile);
-        await buyerApi(`/visa/orders/${orderId}/documents`, { body: { kind: 'photo', fileName: photoFile.name, mimeType: photoFile.type || 'image/jpeg', imageBase64 }, headers: orderHeaders });
+      if (photoFile && photoFile.name !== photoName) {
+        await upload(orderId, 'photo', photoFile, guestAccessToken);
+        setPhotoName(photoFile.name);
       }
+      const done = [...supportingNames];
       for (const f of supportingFiles) {
-        const imageBase64 = await fileToBase64(f);
-        await buyerApi(`/visa/orders/${orderId}/documents`, { body: { kind: 'supporting', fileName: f.name, mimeType: f.type || 'application/pdf', imageBase64 }, headers: orderHeaders });
+        if (done.includes(f.name)) continue;
+        await upload(orderId, 'supporting', f, guestAccessToken);
+        done.push(f.name);
+        setSupportingNames([...done]);
       }
       setStep(3);
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    } catch (e) { handleError(e); } finally { setBusy(false); }
   }
 
   async function submitForReview() {
     if (!orderId) return;
     setBusy(true); setError('');
     try {
-      const res = await buyerApi<{ statusUrl: string }>(`/visa/orders/${orderId}/submit`, { body: {}, headers: orderHeaders });
+      const res = await buyerApi<{ statusUrl: string }>(`/visa/orders/${orderId}/submit`, { body: {}, headers: orderHeaders() });
+      sessionStorage.removeItem(draftKey(skuCode));
       setStatusUrl(res.statusUrl);
       setSubmitted(true);
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    } catch (e) { handleError(e); } finally { setBusy(false); }
   }
+
+  const backButton = (to: WizardStep) => (
+    <button type="button" className="visa-ghost-btn" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 0 18px', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: 14 }} disabled={busy} onClick={() => { setError(''); setStep(to); }}>
+      <ArrowLeft size={15} /> Back
+    </button>
+  );
+  const stored = (name: string) => (
+    <span style={{ fontSize: 12, color: '#0EA772', fontWeight: 700 }}>Uploaded: {name} — choose a file to replace it</span>
+  );
 
   return (
     <div className="visa-wizard-shell">
       <div className="visa-wizard-topbar">
         <div style={{ maxWidth: 620, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '18px 24px' }}>
-          <Brand />
+          <Link to="/visa" style={{ textDecoration: 'none' }}><Brand /></Link>
           {orderId && <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#0EA772', fontWeight: 700 }}><CheckCircle2 size={13} />Saved</span>}
         </div>
         {sku && (
@@ -742,6 +829,11 @@ export function VisaApplicationWizard() {
 
       <div style={{ maxWidth: 560, margin: '0 auto', padding: '44px 24px 72px' }}>
         {error && <div className="form-error" role="alert" style={{ marginBottom: 20 }}>{error}</div>}
+        {initial?.orderId && !submitted && step === initial.step && (
+          <p style={{ ...muted, fontSize: 12.5, background: '#F8FAFC', borderRadius: 10, padding: '10px 12px', marginBottom: 18 }}>
+            We kept your progress. <button type="button" onClick={startOver} style={{ background: 'none', border: 'none', color: '#1A56DB', fontWeight: 700, cursor: 'pointer', padding: 0 }}>Start over instead</button>
+          </p>
+        )}
 
         {!submitted && (
           <div className="visa-dots">
@@ -770,22 +862,23 @@ export function VisaApplicationWizard() {
                 <div style={{ textAlign: 'center' }}>
                   <span className="visa-step-icon"><FileText size={28} color="#1A56DB" /></span>
                   <h1 style={{ fontSize: 23, marginBottom: 8 }}>Traveler details & passport</h1>
-                  <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>We'll use these exactly as they appear in the passport.</p>
+                  <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>Enter these exactly as they appear in the passport.</p>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'left' }}>
                   <p style={{ ...muted, fontSize: 12.5, background: '#EFF6FF', borderRadius: 10, padding: '10px 12px' }}>
-                    This is a free eligibility check — no payment and no account needed. We'll only use your email to send you the result.
+                    This is a free eligibility check — no payment and no account needed. We'll only use your email and phone to send you the result and follow up.
                   </p>
-                  <label className="visa-field-label">Email (required — we’ll send your result here)<input type="email" value={traveler.email} onChange={(e) => setTraveler({ ...traveler, email: e.target.value })} placeholder="e.g. jane@example.com" /></label>
-                  <label className="visa-field-label">Full name (as on passport)<input value={traveler.name} onChange={(e) => setTraveler({ ...traveler, name: e.target.value })} placeholder="e.g. Jane Doe" /></label>
-                  <label className="visa-field-label">Date of birth<input type="date" value={traveler.dateOfBirth} onChange={(e) => setTraveler({ ...traveler, dateOfBirth: e.target.value })} /></label>
-                  <label className="visa-field-label">Passport number<input value={traveler.passportNumber} onChange={(e) => setTraveler({ ...traveler, passportNumber: e.target.value })} placeholder="e.g. M1234567" /></label>
+                  <label className="visa-field-label">Email (we'll send your result here)<input type="email" autoComplete="email" value={traveler.email} onChange={(e) => setTraveler({ ...traveler, email: e.target.value })} placeholder="e.g. jane@example.com" /></label>
+                  <label className="visa-field-label">Phone / WhatsApp number (with country code)<input type="tel" autoComplete="tel" value={traveler.phone} onChange={(e) => setTraveler({ ...traveler, phone: e.target.value })} placeholder="e.g. +91 98765 43210" /></label>
+                  <label className="visa-field-label">Full name (as on passport)<input autoComplete="name" value={traveler.name} onChange={(e) => setTraveler({ ...traveler, name: e.target.value })} placeholder="e.g. Jane Doe" /></label>
+                  <label className="visa-field-label">Date of birth<input type="date" max={new Date().toISOString().slice(0, 10)} value={traveler.dateOfBirth} onChange={(e) => setTraveler({ ...traveler, dateOfBirth: e.target.value })} /></label>
+                  <label className="visa-field-label">Passport number<input value={traveler.passportNumber} onChange={(e) => setTraveler({ ...traveler, passportNumber: e.target.value.toUpperCase() })} placeholder="e.g. M1234567" /></label>
                   <label className="visa-field-label">Nationality<input value={traveler.nationality} onChange={(e) => setTraveler({ ...traveler, nationality: e.target.value })} placeholder="e.g. India" /></label>
-                  <label className={`visa-upload-box${passportFile ? ' filled' : ''}`}>
-                    <Upload size={22} color={passportFile ? '#0EA772' : '#1A56DB'} />
+                  <label className={`visa-upload-box${passportFile || passportName ? ' filled' : ''}`}>
+                    <Upload size={22} color={passportFile || passportName ? '#0EA772' : '#1A56DB'} />
                     <strong style={{ fontSize: 14 }}>{passportFile ? passportFile.name : 'Upload a photo of your passport (required)'}</strong>
-                    <span style={{ fontSize: 12, color: '#94A3B8' }}>Supports JPG, PNG, PDF & WebP</span>
-                    <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic" style={{ display: 'none' }} onChange={(e) => setPassportFile(e.target.files?.[0] ?? null)} />
+                    {!passportFile && passportName ? stored(passportName) : <span style={{ fontSize: 12, color: '#94A3B8' }}>PDF, JPG, PNG or HEIC · up to 10 MB</span>}
+                    <input type="file" accept={DOC_ACCEPT} style={{ display: 'none' }} onChange={(e) => setPassportFile(e.target.files?.[0] ?? null)} />
                   </label>
                   {passportAnalysis && <p style={{ ...muted, fontSize: 12 }}>Automated check: {passportAnalysis.score}/100 — not a decision, just a quick completeness check.</p>}
                   <button type="button" className="visa-pill-btn" style={{ justifyContent: 'center', padding: 16, fontSize: 16, marginTop: 6 }} disabled={busy} onClick={() => void submitStep1()}>{busy ? 'Saving…' : 'Next'}</button>
@@ -795,47 +888,57 @@ export function VisaApplicationWizard() {
 
             {step === 2 && (
               <>
+                {backButton(1)}
                 <div style={{ textAlign: 'center' }}>
                   <span className="visa-step-icon"><Users size={28} color="#1A56DB" /></span>
                   <h1 style={{ fontSize: 23, marginBottom: 8 }}>Photo & supporting documents</h1>
-                  <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>A clear, recent passport-style photo works best.</p>
+                  <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>A clear, recent passport-style photo works best. Both are optional, but they help our team.</p>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  <label className={`visa-upload-box${photoFile ? ' filled' : ''}`}>
-                    <Upload size={22} color={photoFile ? '#0EA772' : '#1A56DB'} /><strong style={{ fontSize: 14 }}>{photoFile ? photoFile.name : 'Upload a passport-style photo'}</strong>
-                    <input type="file" accept="image/jpeg,image/png" style={{ display: 'none' }} onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)} />
+                  <label className={`visa-upload-box${photoFile || photoName ? ' filled' : ''}`}>
+                    <Upload size={22} color={photoFile || photoName ? '#0EA772' : '#1A56DB'} /><strong style={{ fontSize: 14 }}>{photoFile ? photoFile.name : 'Upload a passport-style photo'}</strong>
+                    {!photoFile && photoName ? stored(photoName) : <span style={{ fontSize: 12, color: '#94A3B8' }}>JPG, PNG or HEIC · up to 10 MB</span>}
+                    <input type="file" accept={IMAGE_ACCEPT} style={{ display: 'none' }} onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)} />
                   </label>
-                  <label className={`visa-upload-box${supportingFiles.length ? ' filled' : ''}`}>
-                    <FileText size={22} color={supportingFiles.length ? '#0EA772' : '#1A56DB'} />
+                  <label className={`visa-upload-box${supportingFiles.length || supportingNames.length ? ' filled' : ''}`}>
+                    <FileText size={22} color={supportingFiles.length || supportingNames.length ? '#0EA772' : '#1A56DB'} />
                     <strong style={{ fontSize: 14 }}>{supportingFiles.length ? `${supportingFiles.length} file(s) selected` : 'Optional: other required documents'}</strong>
-                    <input type="file" multiple accept="application/pdf,image/jpeg,image/png" style={{ display: 'none' }} onChange={(e) => setSupportingFiles(Array.from(e.target.files ?? []))} />
+                    <span style={{ fontSize: 12, color: '#94A3B8' }}>
+                      {supportingNames.length ? `Already uploaded: ${supportingNames.join(', ')}` : sku?.documents?.length ? `e.g. ${sku.documents.slice(1, 3).join('; ')}` : 'PDF, JPG, PNG or HEIC · up to 10 MB each'}
+                    </span>
+                    <input type="file" multiple accept={DOC_ACCEPT} style={{ display: 'none' }} onChange={(e) => setSupportingFiles(Array.from(e.target.files ?? []))} />
                   </label>
-                  <button type="button" className="visa-pill-btn" style={{ justifyContent: 'center', padding: 16, fontSize: 16, marginTop: 6 }} disabled={busy} onClick={() => void submitStep2()}>{busy ? 'Saving…' : 'Next'}</button>
+                  <button type="button" className="visa-pill-btn" style={{ justifyContent: 'center', padding: 16, fontSize: 16, marginTop: 6 }} disabled={busy} onClick={() => void submitStep2()}>{busy ? 'Uploading…' : 'Next'}</button>
                 </div>
               </>
             )}
 
             {step === 3 && (
               <>
+                {backButton(2)}
                 <div style={{ textAlign: 'center' }}>
                   <span className="visa-step-icon"><CheckCircle2 size={28} color="#1A56DB" /></span>
                   <h1 style={{ fontSize: 23, marginBottom: 8 }}>Review & submit</h1>
-                  <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>Make sure everything matches your passport exactly — this is free to submit.</p>
+                  <p style={{ margin: '0 0 28px', fontSize: 14, color: '#94A3B8' }}>Make sure everything matches your passport exactly — you can't change it after submitting.</p>
                 </div>
                 <div style={{ background: '#fff', borderRadius: 16, padding: 20, display: 'flex', flexDirection: 'column', gap: 10, textAlign: 'left' }}>
                   <div style={{ fontSize: 15 }}><strong>{traveler.name}</strong></div>
                   <div style={{ fontSize: 13.5, color: '#5B6472' }}>Date of birth: {traveler.dateOfBirth}</div>
                   <div style={{ fontSize: 13.5, color: '#5B6472' }}>Passport number: {traveler.passportNumber}</div>
                   <div style={{ fontSize: 13.5, color: '#5B6472' }}>Nationality: {traveler.nationality}</div>
+                  <div style={{ fontSize: 13.5, color: '#5B6472' }}>Email: {traveler.email} · Phone: {traveler.phone}</div>
                   <div style={{ height: 1, background: '#EEF2F7', margin: '6px 0' }} />
-                  <span style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: passportFile ? '#0EA772' : '#94A3B8', fontWeight: 700 }}>
-                    {passportFile ? <CheckCircle2 size={15} /> : <XCircle size={15} />} Passport {passportFile ? `— ${passportFile.name}` : 'not uploaded'}
-                  </span>
-                  <span style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: photoFile ? '#0EA772' : '#94A3B8', fontWeight: 700 }}>
-                    {photoFile ? <CheckCircle2 size={15} /> : <XCircle size={15} />} Photo {photoFile ? `— ${photoFile.name}` : 'not uploaded'}
-                  </span>
+                  {([['Passport', passportName], ['Photo', photoName]] as const).map(([label, name]) => (
+                    <span key={label} style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: name ? '#0EA772' : '#94A3B8', fontWeight: 700 }}>
+                      {name ? <CheckCircle2 size={15} /> : <XCircle size={15} />} {label} {name ? `— ${name}` : 'not uploaded'}
+                    </span>
+                  ))}
+                  {supportingNames.length > 0 && (
+                    <span style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: '#0EA772', fontWeight: 700 }}>
+                      <CheckCircle2 size={15} /> {supportingNames.length} supporting document{supportingNames.length === 1 ? '' : 's'}
+                    </span>
+                  )}
                 </div>
-                {passportAnalysis && <p style={{ ...muted, fontSize: 12, marginTop: 10 }}>Automated passport check: {passportAnalysis.score}/100 — informational only.</p>}
                 <button type="button" className="visa-pill-btn" style={{ width: '100%', justifyContent: 'center', padding: 16, fontSize: 16, marginTop: 18 }} disabled={busy} onClick={() => void submitForReview()}>{busy ? 'Submitting…' : 'Submit for free eligibility check'}</button>
               </>
             )}
@@ -850,7 +953,7 @@ export function VisaApplicationWizard() {
 // ─── Status check (public, no login) — the link a guest gets by email after submitting ──────
 
 interface GuestOrder {
-  id: string; destination: string; categoryLabel: string; status: string; eligibilityNotes?: string; createdAt: string;
+  id: string; destination: string; categoryLabel: string; status: string; eligibilityNotes?: string; createdAt: string; updatedAt?: string;
 }
 
 export function VisaStatusPage() {
@@ -863,7 +966,10 @@ export function VisaStatusPage() {
   useEffect(() => {
     if (!id) return;
     buyerApi<{ order: GuestOrder }>(`/visa/orders/${id}`, { headers: token ? { 'x-order-token': token } : undefined })
-      .then((d) => setOrder(d.order)).catch((e: Error) => setError(e.message));
+      .then((d) => setOrder(d.order))
+      .catch((e: Error & { status?: number }) => setError(e.status === 404
+        ? "We couldn't find this check. Open the link from your confirmation email exactly as sent, or message us on WhatsApp."
+        : e.message));
   }, [id, token]);
 
   if (!id) return <Navigate to="/visa" replace />;
@@ -880,12 +986,31 @@ export function VisaStatusPage() {
             <strong style={{ fontSize: 16 }}>{order.destination} — {order.categoryLabel}</strong>
             <StatusPill status={order.status} />
           </div>
-          <p style={muted}>Submitted {new Date(order.createdAt).toLocaleDateString()}</p>
+          <p style={muted}>Submitted {new Date(order.createdAt).toLocaleDateString()}{order.status !== 'submitted' && order.updatedAt ? ` · updated ${new Date(order.updatedAt).toLocaleDateString()}` : ''}</p>
+          {order.status === 'created' && <p style={muted}>This check hasn't been submitted yet. Go back to the form to finish it, or start a new one from the search page.</p>}
           {order.status === 'submitted' && <p style={muted}>We're reviewing your documents — we'll email you as soon as there's a result. No action needed from you right now.</p>}
           {order.eligibilityNotes && (
             <div style={{ background: '#F8FAFC', borderRadius: 10, padding: '12px 14px' }}>
               <strong style={{ fontSize: 13 }}>Note from our team</strong>
-              <p style={{ ...muted, marginTop: 6 }}>{order.eligibilityNotes}</p>
+              <p style={{ ...muted, marginTop: 6, whiteSpace: 'pre-wrap' }}>{order.eligibilityNotes}</p>
+            </div>
+          )}
+          {order.status === 'eligible' && (
+            <div style={{ background: '#ECFDF5', borderRadius: 10, padding: '12px 14px' }}>
+              <strong style={{ fontSize: 13, color: '#065F46' }}>What to do next</strong>
+              <p style={{ ...muted, marginTop: 6 }}>
+                You can go ahead and apply for your {order.destination} visa through the official channel. Keep the documents you sent us
+                ready — the application will ask for the same ones. Want help with the application itself? Message us on WhatsApp.
+              </p>
+            </div>
+          )}
+          {order.status === 'not_eligible' && (
+            <div style={{ background: '#FEF2F2', borderRadius: 10, padding: '12px 14px' }}>
+              <strong style={{ fontSize: 13, color: '#991B1B' }}>What this means</strong>
+              <p style={{ ...muted, marginTop: 6 }}>
+                Based on what you sent, we don't recommend applying right now — a refusal can affect future applications. Message us on
+                WhatsApp and we'll explain what would need to change, or check another visa type or destination.
+              </p>
             </div>
           )}
         </div>
@@ -1053,8 +1178,9 @@ interface AdminVendor { id: string; name: string; contactEmail: string; countrie
 interface AdminOrder {
   id: string; destination: string; nationality: string; categoryLabel: string; tierLabel: string; email: string;
   status: string; paymentStatus: 'unpaid' | 'paid'; assignedVendorId?: string; eligibilityNotes?: string;
-  travelerDetails?: { name: string; dateOfBirth: string; passportNumber: string; nationality: string };
+  travelerDetails?: { name: string; dateOfBirth: string; passportNumber: string; nationality: string; phone?: string };
   documents: { passportPath?: string; photoPath?: string; supportingPaths?: string[] };
+  createdAt?: string;
 }
 
 /** Opens one of an applicant's uploaded files in a new tab. The file route needs the admin's
@@ -1102,6 +1228,8 @@ export function AdminVisaPage() {
   const [inviteByVendor, setInviteByVendor] = useState<Record<string, { email: string; name: string }>>({});
   const [assignByOrder, setAssignByOrder] = useState<Record<string, string>>({});
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
+  const [checkFilter, setCheckFilter] = useState<'submitted' | 'eligible' | 'not_eligible' | 'all'>('submitted');
+  const [checkSearch, setCheckSearch] = useState('');
   const [notice, setNotice] = useState('');
 
   const load = () => Promise.all([
@@ -1139,13 +1267,6 @@ export function AdminVisaPage() {
     } catch (e) { setError((e as Error).message); }
   }
 
-  async function confirmPayment(orderId: string) {
-    setError(''); setNotice('');
-    try {
-      await buyerApi(`/admin/visa-orders/${orderId}/confirm-payment`, { body: {} });
-      await load();
-    } catch (e) { setError((e as Error).message); }
-  }
 
   async function assign(orderId: string) {
     setError(''); setNotice('');
@@ -1160,32 +1281,59 @@ export function AdminVisaPage() {
   async function review(orderId: string, eligibilityStatus: 'eligible' | 'not_eligible') {
     setError(''); setNotice('');
     try {
-      await buyerApi(`/admin/visa-orders/${orderId}/review`, { body: { eligibilityStatus, notes: reviewNotes[orderId] ?? '' } });
+      await buyerApi(`/admin/visa-orders/${orderId}/review`, { body: { eligibilityStatus, notes: reviewNotes[orderId] ?? orders.find((o) => o.id === orderId)?.eligibilityNotes ?? '' } });
       setNotice(`Marked ${eligibilityStatus === 'eligible' ? 'eligible' : 'not eligible'} — the applicant has been emailed.`);
       await load();
     } catch (e) { setError((e as Error).message); }
   }
 
-  const pendingReview = orders.filter((o) => o.status === 'submitted');
+  const FREE_CHECK = ['submitted', 'eligible', 'not_eligible'];
+  const checks = orders
+    .filter((o) => FREE_CHECK.includes(o.status) && (checkFilter === 'all' || o.status === checkFilter))
+    .filter((o) => {
+      const q = checkSearch.trim().toLowerCase();
+      if (!q) return true;
+      return [o.travelerDetails?.name, o.email, o.travelerDetails?.phone, o.travelerDetails?.passportNumber, o.destination, o.id]
+        .some((v) => v?.toLowerCase().includes(q));
+    })
+    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  const countOf = (s: string) => orders.filter((o) => o.status === s).length;
+  const drafts = countOf('created');
+  const marketplace = orders.filter((o) => !FREE_CHECK.includes(o.status) && o.status !== 'created');
 
   return (
     <section className="page">
-      <div className="page-title"><div><p>Platform admin</p><h1>Visa eligibility & marketplace</h1></div></div>
+      <div className="page-title"><div><p>Platform admin</p><h1>Visa eligibility checks</h1></div></div>
       {error && <div className="form-error" role="alert">{error}</div>}
       {notice && <p style={{ ...muted, color: '#065F46' }}>{notice}</p>}
 
       <article className="panel">
-        <h2>Eligibility reviews ({pendingReview.length} pending)</h2>
+        <h2>Eligibility checks ({countOf('submitted')} waiting)</h2>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
+          {([['submitted', 'Waiting'], ['eligible', 'Eligible'], ['not_eligible', 'Not eligible'], ['all', 'All']] as const).map(([k, label]) => (
+            <button key={k} type="button" className={`visa-pill-ghost${checkFilter === k ? ' active' : ''}`} onClick={() => setCheckFilter(k)}>
+              {label} ({k === 'all' ? orders.filter((o) => FREE_CHECK.includes(o.status)).length : countOf(k)})
+            </button>
+          ))}
+          <input placeholder="Search name, email, phone, passport…" value={checkSearch} onChange={(e) => setCheckSearch(e.target.value)}
+            style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13, minWidth: 240, flex: 1 }} />
+        </div>
+        {drafts > 0 && <p style={{ ...muted, fontSize: 12, marginBottom: 10 }}>{drafts} check{drafts === 1 ? '' : 's'} started but not submitted yet (not shown).</p>}
         <div style={{ display: 'grid', gap: 14 }}>
-          {pendingReview.length === 0 && <p style={muted}>Nothing waiting on review.</p>}
-          {pendingReview.map((o) => (
+          {checks.length === 0 && <p style={muted}>{checkFilter === 'submitted' ? 'Nothing waiting on review.' : 'No checks here.'}</p>}
+          {checks.map((o) => (
             <div key={o.id} className="settings-card" style={{ display: 'grid', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                <strong>{o.destination} — {o.categoryLabel} · {o.travelerDetails?.name ?? 'Traveler details pending'}</strong>
+                <strong>{o.destination} — {o.categoryLabel} · {o.travelerDetails?.name ?? 'Traveler details missing'}</strong>
                 <StatusPill status={o.status} />
               </div>
               {o.travelerDetails && (
-                <p style={muted}>DOB {o.travelerDetails.dateOfBirth} · Passport {o.travelerDetails.passportNumber} · {o.travelerDetails.nationality} · {o.email}</p>
+                <p style={muted}>
+                  DOB {o.travelerDetails.dateOfBirth} · Passport {o.travelerDetails.passportNumber} · {o.travelerDetails.nationality}<br />
+                  {o.email}
+                  {o.travelerDetails.phone && <> · <a href={`https://wa.me/${o.travelerDetails.phone.replace(/[^\d]/g, '')}`} target="_blank" rel="noopener noreferrer">{o.travelerDetails.phone} (WhatsApp)</a></>}
+                  {o.createdAt && <> · received {new Date(o.createdAt).toLocaleString()}</>}
+                </p>
               )}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <FileCheck2 size={14} color="#64748B" />
@@ -1197,13 +1345,14 @@ export function AdminVisaPage() {
               </div>
               <textarea
                 placeholder="Note to the applicant (optional) — shown on their status page and in the result email"
-                value={reviewNotes[o.id] ?? ''}
+                value={reviewNotes[o.id] ?? o.eligibilityNotes ?? ''}
                 onChange={(e) => setReviewNotes((m) => ({ ...m, [o.id]: e.target.value }))}
                 style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13, minHeight: 60, fontFamily: 'inherit' }}
               />
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button className="primary-button" onClick={() => void review(o.id, 'eligible')}><CheckCircle2 size={14} /> Mark eligible</button>
-                <button onClick={() => void review(o.id, 'not_eligible')} style={{ background: '#FEF2F2', color: '#991B1B', border: 'none', borderRadius: 8, padding: '8px 12px', fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}><XCircle size={14} /> Mark not eligible</button>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                {o.status !== 'eligible' && <button className="primary-button" onClick={() => void review(o.id, 'eligible')}><CheckCircle2 size={14} /> {o.status === 'submitted' ? 'Mark eligible' : 'Change to eligible'}</button>}
+                {o.status !== 'not_eligible' && <button onClick={() => void review(o.id, 'not_eligible')} style={{ background: '#FEF2F2', color: '#991B1B', border: 'none', borderRadius: 8, padding: '8px 12px', fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}><XCircle size={14} /> {o.status === 'submitted' ? 'Mark not eligible' : 'Change to not eligible'}</button>}
+                {o.status !== 'submitted' && <span style={{ fontSize: 12, color: '#94A3B8' }}>Changing it emails the applicant again.</span>}
               </div>
             </div>
           ))}
@@ -1233,7 +1382,7 @@ export function AdminVisaPage() {
 
       <article className="panel">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-          <h2 style={{ margin: 0 }}>Orders</h2>
+          <h2 style={{ margin: 0 }}>Paid visa orders (vendor fulfillment)</h2>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, cursor: autoAssignEnabled === null ? 'default' : 'pointer' }}>
             <input
               type="checkbox"
@@ -1245,13 +1394,13 @@ export function AdminVisaPage() {
           </label>
         </div>
         <div style={{ display: 'grid', gap: 10 }}>
-          {orders.map((o) => (
+          {/* Free eligibility checks are handled above — this list is only the (currently unused)
+              paid fulfillment path, so free checks no longer show a "confirm bank transfer" button. */}
+          {marketplace.length === 0 && <p style={muted}>No paid visa orders. The site currently runs free eligibility checks only.</p>}
+          {marketplace.map((o) => (
             <div key={o.id} className="activity-row" style={{ flexWrap: 'wrap', gap: 10 }}>
               <ShieldCheck size={18} />
               <div style={{ flex: 1, minWidth: 160 }}><strong>{o.destination} — {o.categoryLabel} ({o.tierLabel})</strong><span>{o.nationality} · <StatusPill status={o.status} /></span></div>
-              {o.paymentStatus === 'unpaid' && (
-                <button className="primary-button" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => void confirmPayment(o.id)}>Confirm bank transfer received</button>
-              )}
               {o.paymentStatus === 'paid' && !o.assignedVendorId && (
                 <>
                   <select value={assignByOrder[o.id] ?? ''} onChange={(e) => setAssignByOrder((m) => ({ ...m, [o.id]: e.target.value }))} style={{ padding: '6px 8px', borderRadius: 6, border: '1px solid #e2e8f0', fontSize: 13 }}>

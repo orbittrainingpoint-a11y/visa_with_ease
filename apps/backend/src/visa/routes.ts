@@ -10,11 +10,11 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Request, type RequestHandler, type Response } from 'express';
 import { getSku, listCatalog, type VisaSku } from './catalog.js';
-import { getVisaFileUrl, pickVendorForOrder, saveVisaFile, type VisaOrder, type VisaRepo } from './store.js';
+import { getVisaFileUrl, pickVendorForOrder, saveVisaFile, type VisaOrder, type VisaRepo, type VisaTravelerDetails } from './store.js';
 import { uploadProblem } from '../services/compliance.js';
 import { analyzeDocument } from '../services/documentAnalysis.js';
 import { createRazorpayOrder, isRazorpayConfigured, razorpayKeyId, verifyRazorpaySignature } from '../services/razorpay.js';
-import { isEmailConfigured, sendEligibilitySubmittedEmail } from '../services/email.js';
+import { isEmailConfigured, sendEligibilitySubmittedEmail, sendNewEligibilityCheckTeamEmail } from '../services/email.js';
 import { appendAuditLog } from '../services/appStore.js';
 
 /** Where a guest can reopen this application without an account — emailed to them and handed
@@ -23,6 +23,35 @@ function statusUrl(order: VisaOrder): string {
   const base = process.env.FRONTEND_URL ?? 'http://localhost:5174';
   const token = order.guestAccessToken ? `&token=${order.guestAccessToken}` : '';
   return `${base}/visa/status?id=${order.id}${token}`;
+}
+
+/** Once a check is submitted it's frozen: re-submitting used to reset a decided result back to
+ *  "Under review", and files could still be swapped after our team had looked at them. */
+function stillEditable(order: VisaOrder, res: Response): boolean {
+  if (order.status === 'created') return true;
+  res.status(409).json({ error: { code: 'ALREADY_SUBMITTED', message: 'This check has already been submitted and can no longer be changed. Message us on WhatsApp if something needs correcting.' } });
+  return false;
+}
+
+/** Traveler details from the application form, all required — the phone is how our team
+ *  follows up on WhatsApp. */
+function parseTraveler(td: unknown): { details: VisaTravelerDetails } | { error: string } {
+  if (!td || typeof td !== 'object') return { error: 'Traveler details are required.' };
+  const t = td as Record<string, unknown>;
+  const name = clean(t.name, 120), dateOfBirth = clean(t.dateOfBirth, 20),
+    passportNumber = clean(t.passportNumber, 30), nationality = clean(t.nationality, 80);
+  const phone = clean(t.phone, 30);
+  const missing = [!name && 'full name', !dateOfBirth && 'date of birth', !passportNumber && 'passport number',
+    !nationality && 'nationality', !phone && 'phone number'].filter(Boolean);
+  if (missing.length) return { error: `Please fill in your ${missing.join(', ')}.` };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth!) || Number.isNaN(Date.parse(dateOfBirth!)) || Date.parse(dateOfBirth!) > Date.now()) {
+    return { error: 'Enter a valid date of birth.' };
+  }
+  const digits = phone!.replace(/[^\d]/g, '');
+  if (!/^\+?[\d\s()-]+$/.test(phone!) || digits.length < 8 || digits.length > 15) {
+    return { error: 'Enter a valid phone number with country code, e.g. +91 98765 43210.' };
+  }
+  return { details: { name: name!, dateOfBirth: dateOfBirth!, passportNumber: passportNumber!.toUpperCase(), nationality: nationality!, phone: phone! } };
 }
 
 function cardView(s: VisaSku) {
@@ -184,21 +213,39 @@ export function visaRouter(
       email = req.body.email;
     }
 
+    // Validate traveler details before creating anything — they used to be dropped silently when
+    // a field was missing, and the applicant only found out at the final submit.
+    let travelerDetails: VisaTravelerDetails | undefined;
+    if (req.body?.travelerDetails !== undefined) {
+      const parsed = parseTraveler(req.body.travelerDetails);
+      if ('error' in parsed) return res.status(400).json({ error: { code: 'INVALID_TRAVELER', message: parsed.error } });
+      travelerDetails = parsed.details;
+    }
+
     let order = await repo.createOrder({
       buyerUid, email, skuCode: sku.skuCode, destination: sku.destination,
       nationality: sku.nationality, category: sku.category, categoryLabel: sku.categoryLabel,
       tierLabel: sku.tierLabel, price: sku.price, currency: sku.currency,
     });
-    const td = req.body?.travelerDetails;
-    if (td && typeof td === 'object') {
-      const name = clean(td.name, 120), dateOfBirth = clean(td.dateOfBirth, 20),
-        passportNumber = clean(td.passportNumber, 30), nationality = clean(td.nationality, 80);
-      if (name && dateOfBirth && passportNumber && nationality) {
-        order = { ...order, travelerDetails: { name, dateOfBirth, passportNumber, nationality }, updatedAt: new Date().toISOString() };
-        await repo.saveOrder(order);
-      }
+    if (travelerDetails) {
+      order = { ...order, travelerDetails, updatedAt: new Date().toISOString() };
+      await repo.saveOrder(order);
     }
     res.status(201).json({ order: publicOrder(order), guestAccessToken: order.guestAccessToken ?? null });
+  }));
+
+  /** Corrects traveler details on a check that hasn't been submitted yet — so going back in the
+   *  form, or retrying after an error, updates the same check instead of creating a duplicate. */
+  router.patch('/visa/orders/:id', buyerOrGuest, wrap(async (req, res) => {
+    const order = await ownOrGuestOrder(req, res);
+    if (!order) return;
+    if (!stillEditable(order, res)) return;
+    const parsed = parseTraveler(req.body?.travelerDetails);
+    if ('error' in parsed) return res.status(400).json({ error: { code: 'INVALID_TRAVELER', message: parsed.error } });
+    order.travelerDetails = parsed.details;
+    order.updatedAt = new Date().toISOString();
+    await repo.saveOrder(order);
+    res.json({ order: publicOrder(order) });
   }));
 
   router.get('/visa/orders', buyer, wrap(async (req, res) => {
@@ -250,6 +297,7 @@ export function visaRouter(
   router.post('/visa/orders/:id/documents', buyerOrGuest, documentLimiter, wrap(async (req, res) => {
     const order = await ownOrGuestOrder(req, res);
     if (!order) return;
+    if (!stillEditable(order, res)) return;
     const kind = clean(req.body?.kind, 20);
     if (!kind || !['passport', 'photo', 'supporting'].includes(kind)) {
       return res.status(400).json({ error: { code: 'INVALID_BODY', message: 'kind must be passport, photo or supporting' } });
@@ -287,6 +335,7 @@ export function visaRouter(
   router.post('/visa/orders/:id/submit', buyerOrGuest, wrap(async (req, res) => {
     const order = await ownOrGuestOrder(req, res);
     if (!order) return;
+    if (!stillEditable(order, res)) return;
     if (!order.travelerDetails) {
       return res.status(400).json({ error: { code: 'INCOMPLETE', message: 'Traveler details are required before submitting.' } });
     }
@@ -299,6 +348,13 @@ export function visaRouter(
     const url = statusUrl(order);
     if (isEmailConfigured()) {
       try { await sendEligibilitySubmittedEmail(order.email, order.destination, order.categoryLabel, url); } catch { /* best-effort */ }
+      try {
+        await sendNewEligibilityCheckTeamEmail({
+          id: order.id, destination: order.destination, categoryLabel: order.categoryLabel, nationality: order.nationality,
+          applicantName: order.travelerDetails.name, applicantEmail: order.email, phone: order.travelerDetails.phone,
+          documentCount: [order.documents.passportPath, order.documents.photoPath].filter(Boolean).length + (order.documents.supportingPaths?.length ?? 0),
+        });
+      } catch (err) { console.warn('[visa] team notification failed:', (err as Error).message); }
     }
     res.json({ order: publicOrder(order), statusUrl: url });
   }));

@@ -25,6 +25,8 @@ export interface VisaTravelerDetails {
   dateOfBirth: string;
   passportNumber: string;
   nationality: string;
+  /** With country code — how our team follows up on WhatsApp. Missing on checks made before it was asked. */
+  phone?: string;
 }
 
 export interface VisaOrderDocuments {

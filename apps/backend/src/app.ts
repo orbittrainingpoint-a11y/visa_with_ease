@@ -1415,6 +1415,11 @@ export function createApp(services: Services = createServices(), options: AppOpt
       }
       const order = await visaRepo.getOrder(req.params.id as string);
       if (!order) throw notFound('Order not found');
+      // Submitted checks, or ones already decided (a decision can be corrected). Never a draft the
+      // applicant hasn't sent yet, and never a paid marketplace order.
+      if (!['submitted', 'eligible', 'not_eligible'].includes(order.status)) {
+        return res.status(409).json({ error: { code: 'NOT_REVIEWABLE', message: 'This check has not been submitted yet.' } });
+      }
       order.status = eligibilityStatus;
       order.eligibilityNotes = typeof notes === 'string' && notes.trim() ? notes.trim().slice(0, 2000) : undefined;
       order.updatedAt = new Date().toISOString();

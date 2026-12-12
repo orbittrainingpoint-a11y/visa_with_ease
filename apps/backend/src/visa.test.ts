@@ -47,7 +47,7 @@ async function guestOrder() {
   const skuCode = catalog.body.skus[0].skuCode as string;
   const created = await call('POST', '/visa/orders', {
     skuCode, email: 'guest@example.com',
-    travelerDetails: { name: 'Jane Doe', dateOfBirth: '1990-01-01', passportNumber: 'M1234567', nationality: 'India' },
+    travelerDetails: { name: 'Jane Doe', dateOfBirth: '1990-01-01', passportNumber: 'M1234567', nationality: 'India', phone: '+91 98765 43210' },
   });
   assert.equal(created.res.status, 201);
   return { id: created.body.order.id as string, token: { 'x-order-token': created.body.guestAccessToken as string } };
@@ -103,4 +103,58 @@ test('Catalog — card view is slim, single-SKU lookup works, responses are gzip
 
   const gz = await fetch(`${base}/visa/catalog?category=tourist`, { headers: { 'accept-encoding': 'gzip' } });
   assert.equal(gz.headers.get('content-encoding'), 'gzip');
+});
+
+test('Traveler details — missing fields are named, not silently dropped', async () => {
+  const catalog = await call('GET', '/visa/catalog?view=card&nationality=India&category=tourist');
+  const r = await call('POST', '/visa/orders', {
+    skuCode: catalog.body.skus[0].skuCode, email: 'guest@example.com',
+    travelerDetails: { name: 'Jane Doe', dateOfBirth: '1990-01-01', passportNumber: 'M1', nationality: 'India' },
+  });
+  assert.equal(r.res.status, 400);
+  assert.match(r.body.error.message, /phone number/);
+  const badPhone = await call('POST', '/visa/orders', {
+    skuCode: catalog.body.skus[0].skuCode, email: 'guest@example.com',
+    travelerDetails: { name: 'Jane Doe', dateOfBirth: '1990-01-01', passportNumber: 'M1', nationality: 'India', phone: '12' },
+  });
+  assert.equal(badPhone.res.status, 400);
+});
+
+test('Editing before submit updates the same check; after submit everything is locked', async () => {
+  const { id, token } = await guestOrder();
+  const fixed = await call('PATCH', `/visa/orders/${id}`, { travelerDetails: { name: 'Jane Q Doe', dateOfBirth: '1990-01-01', passportNumber: 'm1234567', nationality: 'India', phone: '+91 98765 43210' } }, token);
+  assert.equal(fixed.res.status, 200);
+  assert.equal(fixed.body.order.travelerDetails.name, 'Jane Q Doe');
+  assert.equal(fixed.body.order.travelerDetails.passportNumber, 'M1234567', 'passport number normalised to upper case');
+
+  await call('POST', `/visa/orders/${id}/documents`, { kind: 'passport', fileName: 'p.png', mimeType: 'image/png', imageBase64: PNG }, token);
+  assert.equal((await call('POST', `/visa/orders/${id}/submit`, {}, token)).res.status, 200);
+
+  const admin = await adminToken();
+  const auth = { authorization: `Bearer ${admin}` };
+  assert.equal((await call('POST', `/admin/visa-orders/${id}/review`, { eligibilityStatus: 'eligible', notes: 'Looks good' }, auth)).res.status, 200);
+
+  const resubmit = await call('POST', `/visa/orders/${id}/submit`, {}, token);
+  assert.equal(resubmit.res.status, 409, 'resubmitting must not reset a decided result');
+  const status = await call('GET', `/visa/orders/${id}`, undefined, token);
+  assert.equal(status.body.order.status, 'eligible');
+  assert.equal((await call('POST', `/visa/orders/${id}/documents`, { kind: 'photo', fileName: 'p.png', mimeType: 'image/png', imageBase64: PNG }, token)).res.status, 409);
+  assert.equal((await call('PATCH', `/visa/orders/${id}`, { travelerDetails: { name: 'X', dateOfBirth: '1990-01-01', passportNumber: 'M1', nationality: 'India', phone: '+91 98765 43210' } }, token)).res.status, 409);
+
+  // A decision can be corrected by the admin.
+  const changed = await call('POST', `/admin/visa-orders/${id}/review`, { eligibilityStatus: 'not_eligible' }, auth);
+  assert.equal(changed.res.status, 200);
+  assert.equal(changed.body.order.status, 'not_eligible');
+});
+
+test('The admin cannot review a draft that was never submitted', async () => {
+  const { id } = await guestOrder();
+  const admin = await adminToken();
+  const r = await call('POST', `/admin/visa-orders/${id}/review`, { eligibilityStatus: 'eligible' }, { authorization: `Bearer ${admin}` });
+  assert.equal(r.res.status, 409);
+});
+
+test('Text typed by a person is escaped before it goes into email HTML', async () => {
+  const { escapeHtml } = await import('./services/email.js');
+  assert.equal(escapeHtml('<a href="x">hi</a> & \'yo\''), '&lt;a href=&quot;x&quot;&gt;hi&lt;/a&gt; &amp; &#39;yo&#39;');
 });

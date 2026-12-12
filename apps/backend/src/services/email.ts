@@ -45,6 +45,11 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
   return true;
 }
 
+/** Escapes text typed by a person (e.g. an admin's note) before it goes into email HTML. */
+export function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function codeEmailHtml(heading: string, code: string, context: string): string {
   return `
     <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
@@ -101,8 +106,32 @@ export async function sendEligibilityResultEmail(to: string, destination: string
     <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
       <h2 style="color:#0B1F4B">${heading}</h2>
       <div style="background:${bg};color:${color};border-radius:10px;padding:14px 16px;font-weight:700;margin:12px 0">${headline}</div>
-      ${notes ? `<p style="color:#334155">${notes}</p>` : ''}
+      ${notes ? `<p style="color:#334155">${escapeHtml(notes).replace(/\n/g, '<br>')}</p>` : ''}
       <a href="${statusUrl}" style="display:inline-block;background:#1A56DB;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;margin:16px 0">View details</a>
+    </div>
+  `);
+}
+
+/** Tells our own team a new free eligibility check is waiting. Goes to TEAM_NOTIFY_EMAIL, or the
+ *  sending mailbox itself when that is not set. */
+export async function sendNewEligibilityCheckTeamEmail(check: { id: string; destination: string; categoryLabel: string; nationality: string; applicantName: string; applicantEmail: string; phone?: string; documentCount: number }): Promise<boolean> {
+  const to = process.env.TEAM_NOTIFY_EMAIL || process.env.SMTP_USER;
+  if (!to) return false;
+  const adminUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:5174'}/admin/visa`;
+  const row = (k: string, v: string) => `<tr><td style="color:#64748B;padding:4px 12px 4px 0">${k}</td><td style="color:#0F172A;font-weight:600">${escapeHtml(v)}</td></tr>`;
+  return sendEmail(to, `New eligibility check: ${check.destination} (${check.applicantName})`, `
+    <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px">
+      <h2 style="color:#0B1F4B">New free eligibility check</h2>
+      <table style="font-size:14px;border-collapse:collapse">
+        ${row('Visa', `${check.destination} — ${check.categoryLabel}`)}
+        ${row('Applicant', check.applicantName)}
+        ${row('Nationality', check.nationality)}
+        ${row('Email', check.applicantEmail)}
+        ${check.phone ? row('Phone / WhatsApp', check.phone) : ''}
+        ${row('Files uploaded', String(check.documentCount))}
+        ${row('Reference', check.id)}
+      </table>
+      <a href="${adminUrl}" style="display:inline-block;background:#1A56DB;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;margin:20px 0">Review it in the admin</a>
     </div>
   `);
 }

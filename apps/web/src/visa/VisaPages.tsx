@@ -544,7 +544,8 @@ export function VisaDestinationPage() {
               <h1 style={{ fontSize: 28, color: '#fff' }}>{destination} — {selected.categoryLabel}</h1>
               <p style={{ margin: '6px 0 0', color: 'rgba(255,255,255,0.85)', fontSize: 14 }}>For {nationality} nationals</p>
             </div>
-            <div style={{ position: 'absolute', right: 20, top: 20, display: 'flex', gap: 8 }}>
+            {/* zIndex: above the banner's gradient overlay (.visa-banner::after), or it can't be clicked */}
+            <div style={{ position: 'absolute', right: 20, top: 20, display: 'flex', gap: 8, zIndex: 2 }}>
               <button type="button" aria-label="Share this page" onClick={() => void sharePage(`${destination} visa — free eligibility check`, setShareNote)}
                 style={{ width: 36, height: 36, borderRadius: 999, background: 'rgba(255,255,255,0.18)', display: 'grid', placeItems: 'center', border: 'none', cursor: 'pointer' }}>
                 <Share2 size={15} color="#fff" />

@@ -23,6 +23,11 @@ services:
       # Only needed if using a Firebase service-account JSON file instead of
       # Application Default Credentials — see apps/backend/.env.production.example.
       - ./apps/backend/firebase-service-account.json:/app/firebase-service-account.json:ro
+      # Applicants' uploaded passports/photos/documents (visa eligibility checks) — kept on the
+      # host so they survive container rebuilds. Back this folder up; it holds personal data.
+      - ./data/visa-uploads:/app/data/visa-uploads
+    environment:
+      - VISA_UPLOAD_DIR=/app/data/visa-uploads
     deploy:
       resources:
         limits:

@@ -8,7 +8,7 @@ import express from 'express';
 import { b2bRouter } from './b2b/routes.js';
 import { createB2BRepo } from './b2b/store.js';
 import { autoAssignIfEnabled, visaRouter } from './visa/routes.js';
-import { createVisaRepo } from './visa/store.js';
+import { createVisaRepo, readVisaFile } from './visa/store.js';
 import { OAuth2Client } from 'google-auth-library';
 import helmet from 'helmet';
 import jwt from 'jsonwebtoken';
@@ -1374,6 +1374,29 @@ export function createApp(services: Services = createServices(), options: AppOpt
     try {
       const orders = await visaRepo.listAllOrders();
       res.json({ orders: orders.map((o) => { const { guestAccessToken: _omit, ...rest } = o; return rest; }) });
+    } catch (err) { next(err); }
+  });
+
+  /** Streams one of an applicant's uploaded files to the admin reviewing the check.
+   *  `which` is passport, photo, or supporting-<index> (0-based, in upload order). */
+  app.get('/admin/visa-orders/:id/documents/:which', requireAuth, requireRole('platform_admin'), async (req, res, next) => {
+    try {
+      const order = await visaRepo.getOrder(req.params.id as string);
+      if (!order) throw notFound('Order not found');
+      const which = req.params.which as string;
+      const supporting = /^supporting-(\d{1,3})$/.exec(which);
+      const path = which === 'passport' ? order.documents.passportPath
+        : which === 'photo' ? order.documents.photoPath
+        : supporting ? order.documents.supportingPaths?.[Number(supporting[1])]
+        : undefined;
+      if (!path) throw notFound('Document not found');
+      const file = await readVisaFile(path);
+      if (!file) throw notFound('That file is no longer available');
+      await appendAuditLog({ actor: req.user!.email ?? req.user!.uid, action: 'VIEW_VISA_DOCUMENT', resource: `${order.id}:${which}`, ip: req.ip ?? '?' });
+      res.setHeader('Content-Type', file.mimeType);
+      res.setHeader('Content-Disposition', `inline; filename="${order.id}-${file.fileName}"`);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(file.bytes);
     } catch (err) { next(err); }
   });
 

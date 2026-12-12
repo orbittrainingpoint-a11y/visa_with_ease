@@ -5,6 +5,8 @@
 // shape as the b2b module's store.ts, which this deliberately mirrors.
 
 import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
 import { getStorage } from 'firebase-admin/storage';
 import { getDb } from '../services/firestore.js';
 
@@ -208,30 +210,95 @@ export function createVisaRepo(): VisaRepo {
   return getDb() ? createFirestoreVisaRepo() : createMemoryVisaRepo();
 }
 
+// ── Uploaded files ───────────────────────────────────────────────────────────────────────────
+//
+// Two backends, chosen per file and recorded in the stored path itself so old paths keep working
+// if the setting changes later:
+//   - Cloud Storage, when FIREBASE_STORAGE_BUCKET names a real bucket (path `visa/...`).
+//   - Local disk otherwise (path `disk:visa/...`), under VISA_UPLOAD_DIR — on the VPS that is a
+//     Docker volume (see docker-compose.yml), so files survive rebuilds.
+// The Firebase project has no default bucket, and getStorage().bucket() with no name throws —
+// which is why, before this, every applicant upload was silently discarded.
+
+const DISK_PREFIX = 'disk:';
+
+function uploadRoot(): string {
+  return resolve(process.env.VISA_UPLOAD_DIR ?? 'data/visa-uploads');
+}
+
+function storageBucketName(): string | null {
+  const name = process.env.FIREBASE_STORAGE_BUCKET?.trim();
+  return name && getDb() ? name : null;
+}
+
+const EXT_BY_MIME: Record<string, string> = {
+  'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png',
+  'image/heic': 'heic', 'image/heif': 'heif', 'image/webp': 'webp',
+};
+export const MIME_BY_EXT: Record<string, string> = {
+  pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp',
+};
+
+/** Only ids this module generates itself ever reach a path — but never trust that blindly. */
+function safeSegment(s: string): string {
+  return s.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
 /**
- * Keeps an order's uploaded file (passport/photo/supporting doc, or the vendor's final issued
- * eVisa) in Firebase Storage when it is enabled. Returns the storage path, or null when storage
- * isn't available — callers then say honestly that the file was checked but not kept.
+ * Keeps an order's uploaded file (passport/photo/supporting doc, or the vendor's issued eVisa).
+ * Returns the stored path, or null only when writing really failed — callers must treat null as
+ * "not kept" and say so, never as success.
  */
 export async function saveVisaFile(orderId: string, documentId: string, base64: string, mimeType: string): Promise<string | null> {
-  if (!getDb()) return null;
+  const ext = EXT_BY_MIME[mimeType.toLowerCase()] ?? 'bin';
+  const rel = `visa/${safeSegment(orderId)}/${safeSegment(documentId)}.${ext}`;
+  const bytes = Buffer.from(base64, 'base64');
   try {
-    const bucket = getStorage().bucket();
-    const ext = (mimeType.split('/')[1] ?? 'bin').split(';')[0].replace(/[^a-z0-9]/gi, '') || 'bin';
-    const path = `visa/${orderId}/${documentId}.${ext}`;
-    await bucket.file(path).save(Buffer.from(base64, 'base64'), { metadata: { contentType: mimeType } });
-    return path;
+    const bucket = storageBucketName();
+    if (bucket) {
+      await getStorage().bucket(bucket).file(rel).save(bytes, { metadata: { contentType: mimeType } });
+      return rel;
+    }
+    const full = join(uploadRoot(), rel);
+    await mkdir(dirname(full), { recursive: true });
+    await writeFile(full, bytes);
+    return `${DISK_PREFIX}${rel}`;
   } catch (err) {
-    console.warn('[visa] could not keep the file:', (err as Error).message);
+    console.error('[visa] could not keep the file:', (err as Error).message);
     return null;
   }
 }
 
-export async function getVisaFileUrl(storagePath: string): Promise<string | null> {
-  if (!getDb()) return null;
+/** Reads a stored file back for an authorized viewer (admin review, assigned vendor). */
+export async function readVisaFile(storedPath: string): Promise<{ bytes: Buffer; mimeType: string; fileName: string } | null> {
+  const isDisk = storedPath.startsWith(DISK_PREFIX);
+  const rel = isDisk ? storedPath.slice(DISK_PREFIX.length) : storedPath;
+  const fileName = rel.split('/').pop() ?? 'document';
+  const mimeType = MIME_BY_EXT[fileName.split('.').pop() ?? ''] ?? 'application/octet-stream';
   try {
-    const bucket = getStorage().bucket();
-    const [url] = await bucket.file(storagePath).getSignedUrl({ action: 'read', expires: Date.now() + 15 * 60 * 1000 });
+    if (isDisk) {
+      const root = uploadRoot();
+      const full = resolve(root, rel);
+      if (!full.startsWith(root + sep)) return null; // never step outside the upload folder
+      return { bytes: await readFile(full), mimeType, fileName };
+    }
+    const bucket = storageBucketName();
+    if (!bucket) return null;
+    const [bytes] = await getStorage().bucket(bucket).file(rel).download();
+    return { bytes, mimeType, fileName };
+  } catch (err) {
+    console.warn('[visa] could not read the file:', (err as Error).message);
+    return null;
+  }
+}
+
+/** A short-lived direct link, only for Cloud Storage paths — disk files are served through
+ *  authenticated API routes instead (see readVisaFile). */
+export async function getVisaFileUrl(storagePath: string): Promise<string | null> {
+  const bucket = storageBucketName();
+  if (!bucket || storagePath.startsWith(DISK_PREFIX)) return null;
+  try {
+    const [url] = await getStorage().bucket(bucket).file(storagePath).getSignedUrl({ action: 'read', expires: Date.now() + 15 * 60 * 1000 });
     return url;
   } catch (err) {
     console.warn('[visa] failed to sign read URL:', (err as Error).message);

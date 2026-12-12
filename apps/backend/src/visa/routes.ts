@@ -238,32 +238,38 @@ export function visaRouter(
     const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64 : '';
     const documentId = kind === 'supporting' ? `supporting-${randomUUID()}` : kind;
     const storagePath = await saveVisaFile(order.id, documentId, imageBase64, mimeType);
+    if (!storagePath) {
+      // Never report success for a file we didn't keep — the whole point of this flow is that our
+      // team reviews these documents.
+      return res.status(503).json({ error: { code: 'UPLOAD_NOT_SAVED', message: "We couldn't save that file just now. Please try again in a minute." } });
+    }
     let analysis = null;
     if (kind === 'passport') {
       try {
         analysis = await analyzeDocument({ applicationId: order.id, documentId, documentType: 'passport', imageBase64, mimeType });
       } catch { /* best-effort — never blocks the upload itself */ }
     }
-    if (kind === 'passport' && storagePath) order.documents.passportPath = storagePath;
-    if (kind === 'photo' && storagePath) order.documents.photoPath = storagePath;
-    if (kind === 'supporting' && storagePath) order.documents.supportingPaths = [...(order.documents.supportingPaths ?? []), storagePath];
+    if (kind === 'passport') order.documents.passportPath = storagePath;
+    if (kind === 'photo') order.documents.photoPath = storagePath;
+    if (kind === 'supporting') order.documents.supportingPaths = [...(order.documents.supportingPaths ?? []), storagePath];
     order.updatedAt = new Date().toISOString();
     await repo.saveOrder(order);
-    res.status(201).json({ stored: !!storagePath, analysis, order: publicOrder(order) });
+    res.status(201).json({ stored: true, analysis, order: publicOrder(order) });
   }));
 
   /**
    * Submits a created order for a free eligibility review — no payment. Requires traveler
-   * details, since there's nothing for an admin to review without them. Doesn't also require a
-   * stored passport file path: storage can legitimately be unavailable (saveVisaFile already
-   * says so honestly rather than pretending), and that's an ops concern, not a reason to block
-   * a genuine submission. Emails the applicant a status link they can reopen without an account.
+   * details and a stored passport copy: there's nothing for our team to judge eligibility on
+   * without them. Emails the applicant a status link they can reopen without an account.
    */
   router.post('/visa/orders/:id/submit', buyerOrGuest, wrap(async (req, res) => {
     const order = await ownOrGuestOrder(req, res);
     if (!order) return;
     if (!order.travelerDetails) {
       return res.status(400).json({ error: { code: 'INCOMPLETE', message: 'Traveler details are required before submitting.' } });
+    }
+    if (!order.documents.passportPath) {
+      return res.status(400).json({ error: { code: 'PASSPORT_REQUIRED', message: 'Upload a copy of your passport before submitting.' } });
     }
     order.status = 'submitted';
     order.updatedAt = new Date().toISOString();

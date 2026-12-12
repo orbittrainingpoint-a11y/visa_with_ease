@@ -28,3 +28,7 @@ apps/backend/firebase-service-account*.json
 apps/web/lighthouse-reports/
 *.tsbuildinfo
 apps/mobile/e2e/shots/
+
+# Applicant uploads stored on disk (personal data — never commit)
+/data/
+apps/backend/data/

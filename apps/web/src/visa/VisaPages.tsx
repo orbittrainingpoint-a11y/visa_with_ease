@@ -678,6 +678,7 @@ export function VisaApplicationWizard() {
     if (!traveler.name || !traveler.dateOfBirth || !traveler.passportNumber || !traveler.nationality || !traveler.email) {
       setError('Fill in every field, including your email.'); return;
     }
+    if (!passportFile) { setError('Upload a photo or scan of your passport — our team needs it to check your eligibility.'); return; }
     setBusy(true); setError('');
     try {
       const { order, guestAccessToken: newToken } = await buyerApi<{ order: { id: string }; guestAccessToken: string | null }>('/visa/orders', {
@@ -782,7 +783,7 @@ export function VisaApplicationWizard() {
                   <label className="visa-field-label">Nationality<input value={traveler.nationality} onChange={(e) => setTraveler({ ...traveler, nationality: e.target.value })} placeholder="e.g. India" /></label>
                   <label className={`visa-upload-box${passportFile ? ' filled' : ''}`}>
                     <Upload size={22} color={passportFile ? '#0EA772' : '#1A56DB'} />
-                    <strong style={{ fontSize: 14 }}>{passportFile ? passportFile.name : 'Upload a photo of your passport'}</strong>
+                    <strong style={{ fontSize: 14 }}>{passportFile ? passportFile.name : 'Upload a photo of your passport (required)'}</strong>
                     <span style={{ fontSize: 12, color: '#94A3B8' }}>Supports JPG, PNG, PDF & WebP</span>
                     <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic" style={{ display: 'none' }} onChange={(e) => setPassportFile(e.target.files?.[0] ?? null)} />
                   </label>
@@ -1056,6 +1057,42 @@ interface AdminOrder {
   documents: { passportPath?: string; photoPath?: string; supportingPaths?: string[] };
 }
 
+/** Opens one of an applicant's uploaded files in a new tab. The file route needs the admin's
+ *  bearer token, so it can't be a plain link — fetch it, then open the bytes as a blob URL. */
+function DocButton({ orderId, which, label, present, onError }: { orderId: string; which: string; label: string; present: boolean; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  if (!present) {
+    return <span style={{ fontSize: 12, color: '#991B1B', background: '#FEF2F2', borderRadius: 6, padding: '4px 8px' }}>{label} missing</span>;
+  }
+  async function open() {
+    // Open the tab synchronously (inside the click) so popup blockers allow it, then fill it in.
+    const tab = window.open('', '_blank');
+    setBusy(true);
+    try {
+      const t = tokenFrom(SESSION_KEY);
+      const res = await fetch(`${API_BASE_URL}/admin/visa-orders/${encodeURIComponent(orderId)}/documents/${which}`, {
+        headers: t ? { authorization: `Bearer ${t}` } : {},
+      });
+      if (!res.ok) {
+        const payload = await res.json().catch(() => ({}));
+        throw new Error(payload?.error?.message ?? `Could not open ${label.toLowerCase()} (${res.status})`);
+      }
+      const url = URL.createObjectURL(await res.blob());
+      if (tab) tab.location.href = url; else window.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      tab?.close();
+      onError((e as Error).message);
+    } finally { setBusy(false); }
+  }
+  return (
+    <button type="button" onClick={() => void open()} disabled={busy}
+      style={{ fontSize: 12, fontWeight: 700, color: '#1A56DB', background: '#EFF6FF', border: 'none', borderRadius: 6, padding: '5px 10px', cursor: 'pointer' }}>
+      {busy ? 'Opening…' : `View ${label.toLowerCase()}`}
+    </button>
+  );
+}
+
 export function AdminVisaPage() {
   const [vendors, setVendors] = useState<AdminVendor[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
@@ -1150,9 +1187,14 @@ export function AdminVisaPage() {
               {o.travelerDetails && (
                 <p style={muted}>DOB {o.travelerDetails.dateOfBirth} · Passport {o.travelerDetails.passportNumber} · {o.travelerDetails.nationality} · {o.email}</p>
               )}
-              <p style={{ ...muted, fontSize: 12 }}>
-                <FileCheck2 size={13} style={{ verticalAlign: 'middle' }} /> Passport {o.documents.passportPath ? 'on file' : 'missing'} · Photo {o.documents.photoPath ? 'on file' : 'missing'} · {o.documents.supportingPaths?.length ?? 0} supporting file(s)
-              </p>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <FileCheck2 size={14} color="#64748B" />
+                <DocButton orderId={o.id} which="passport" label="Passport" present={!!o.documents.passportPath} onError={setError} />
+                <DocButton orderId={o.id} which="photo" label="Photo" present={!!o.documents.photoPath} onError={setError} />
+                {(o.documents.supportingPaths ?? []).map((_, i) => (
+                  <DocButton key={i} orderId={o.id} which={`supporting-${i}`} label={`Document ${i + 1}`} present onError={setError} />
+                ))}
+              </div>
               <textarea
                 placeholder="Note to the applicant (optional) — shown on their status page and in the result email"
                 value={reviewNotes[o.id] ?? ''}

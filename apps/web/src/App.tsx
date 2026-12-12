@@ -384,7 +384,7 @@ function AuthPage({ onSession }: { onSession: (session: AuthSessionResponse | nu
 
   // Auto-login when landing page routes to /auth?demo=<persona>
   useEffect(() => {
-    if (!demoPersona) return;
+    if (!demoPersona || !import.meta.env.DEV) return;
     loginAsDemo(demoPersona as typeof DEMO_PERSONAS[number]['persona']);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demoPersona]);
@@ -500,10 +500,9 @@ function AuthPage({ onSession }: { onSession: (session: AuthSessionResponse | nu
             <div ref={googleButtonRef} />
           </div>
         )}
-        <div className="auth-note">
-          Demo login is local and validated by the API. Firebase Auth verification is already behind the backend service interface for production credentials.
-        </div>
-        <div style={{ marginTop: 20 }}>
+        {/* Demo roles only work when the backend sets ENABLE_DEMO_LOGIN=true, which production
+            never does (it would hand an admin session to anyone) — dev/QA builds only. */}
+        {import.meta.env.DEV && <div style={{ marginTop: 20 }}>
           <p style={{ fontSize: 12, color: '#64748B', marginBottom: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Or try a demo role</p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             {DEMO_PERSONAS.map(({ persona, label, desc }) => (
@@ -515,7 +514,7 @@ function AuthPage({ onSession }: { onSession: (session: AuthSessionResponse | nu
               </button>
             ))}
           </div>
-        </div>
+        </div>}
       </section>
       <section className="auth-side">
         <ShieldCheck size={34} />
